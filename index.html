@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#1b2559">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,600;7..72,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;0,7..72,700;1,7..72,400&display=swap" rel="stylesheet">
 <style>
 /*
 VOICE: calme et rassurant, un outil qu'on utilise d'une main sur le canapé.
@@ -43,7 +43,7 @@ h2{font-family:Literata,Georgia,serif;font-size:24px;line-height:1.2;margin:0 0 
 .bouton:focus-visible,.lien:focus-visible{outline:3px solid #7aa2ff;outline-offset:3px}
 .second{background:transparent;color:var(--ink);border:2px solid var(--trait);margin-top:12px;font-size:16px;min-height:50px}
 .second:hover{background:var(--trait)}
-.lien{display:inline-block;margin-top:16px;color:var(--doux);background:none;border:0;font:inherit;text-decoration:underline;cursor:pointer;min-height:44px}
+.lien{display:inline-flex;align-items:center;margin-top:16px;color:var(--doux);background:none;border:0;font:inherit;text-decoration:underline;cursor:pointer;min-height:44px}
 .depot{border:2px dashed transparent;border-radius:28px;transition:border-color .2s}
 .depot.survol{border-color:var(--corail)}
 .indice{color:var(--doux);font-size:14px;margin:12px 0 0}
@@ -86,6 +86,8 @@ footer{text-align:center;color:var(--doux);font-size:14px;padding:0 20px 36px}
       <label class="bouton" for="fichier">Choisir un PDF</label>
       <input type="file" id="fichier" accept="application/pdf,.pdf" hidden>
       <p class="indice">Sur ordinateur, vous pouvez aussi le glisser ici.</p>
+      <label class="lien" for="epub">Ouvrir un EPUB déjà prêt</label>
+      <input type="file" id="epub" accept="application/epub+zip,.epub" hidden>
     </div>
 
     <div id="vue-travail" hidden>
@@ -99,6 +101,7 @@ footer{text-align:center;color:var(--doux);font-size:14px;padding:0 20px 36px}
       <h2 id="fin-titre"></h2>
       <p class="info" id="fin-info"></p>
       <button class="bouton" id="ajouter" type="button">Ajouter à Livres</button>
+      <button class="bouton second" id="lire" type="button">Lire ici</button>
       <button class="bouton second" id="telecharger" type="button">Enregistrer le fichier</button>
       <button class="lien" id="encore" type="button">Convertir un autre PDF</button>
     </div>
@@ -123,6 +126,7 @@ footer{text-align:center;color:var(--doux);font-size:14px;padding:0 20px 36px}
 <script src="lib/pdf.worker.min.js"></script>
 <script src="lib/jszip.min.js"></script>
 <script src="convertisseur.js"></script>
+<script src="lecteur.js"></script>
 <script>
 {
   const $ = id => document.getElementById(id);
@@ -220,6 +224,8 @@ footer{text-align:center;color:var(--doux);font-size:14px;padding:0 20px 36px}
   $('ajouter').addEventListener('click', ajouter);
   $('telecharger').addEventListener('click', enregistrer);
   $('encore').addEventListener('click', accueil);
+  $('lire').addEventListener('click', () => resultat && Lecteur.ouvrir(resultat.epub));
+  $('epub').addEventListener('change', e => { if (e.target.files[0]) Lecteur.ouvrir(e.target.files[0]); e.target.value = ''; });
   $('reessayer').addEventListener('click', accueil);
 
   const carte = $('carte');
