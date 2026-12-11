@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Convertisseur BD : PDF vers EPUB</title>
+<title>Convertisseur PDF vers EPUB</title>
+<meta name="claude:search" content="Outil qui convertit un PDF en livre EPUB pour l'app Livres. On dépose un PDF, la page reconstruit les paragraphes d'un livre texte ou garde les pages en images pour une bande dessinée, puis propose de télécharger l'EPUB. Convertisseur de livres numériques, simple page avec une zone de dépôt.">
 <style>
   body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; color: #222; }
   h1 { font-size: 1.5rem; }
@@ -15,10 +16,10 @@
 </style>
 </head>
 <body>
-<h1>Convertir une BD (PDF) en EPUB</h1>
+<h1>Convertir un PDF en EPUB</h1>
 <p>Déposez un fichier PDF ci-dessous. Tout se passe sur votre ordinateur : rien n'est envoyé sur Internet.</p>
 
-<div id="zone">Glissez votre PDF ici, ou cliquez pour le choisir
+<div id="zone">Touchez ici pour choisir votre PDF (ou glissez-le)
   <input type="file" id="fichier" accept="application/pdf" hidden>
 </div>
 <progress id="barre" value="0" max="1"></progress>
@@ -351,6 +352,18 @@ async function convertir(fichier) {
     lien.download = nomFichier;
     lien.className = 'telecharger';
     lien.textContent = `Télécharger « ${nomFichier} » (${(epub.size / 1e6).toFixed(1)} Mo)`;
+    // Dans la version en ligne (page Claude), le téléchargement passe par Claude :
+    // sur iPhone, cela ouvre le menu de partage, d'où l'on choisit « Livres ».
+    if (window.claude && typeof window.claude.use === 'function') {
+      lien.href = '#';
+      lien.addEventListener('click', async e => {
+        e.preventDefault();
+        const dl = await window.claude.use('downloads').catch(() => null);
+        if (!dl) { etat.append('\nLe téléchargement n\'est pas disponible ici.'); return; }
+        try { await dl.save({ filename: nomFichier, data: epub }); }
+        catch (er) { if (er && er.code !== 'declined') etat.append('\nTéléchargement impossible : ' + (er.message || er.code)); }
+      });
+    }
     etat.textContent = `Terminé : ${n} pages converties (${livre ? 'livre texte' : 'BD en images'}).\nTitre : ${titre}\n`;
     etat.appendChild(lien);
   } catch (err) {
