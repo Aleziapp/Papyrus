@@ -196,6 +196,29 @@ async function livreEnZip(pdf, zip, manifeste, ordre) {
   zip.file('OEBPS/livre.css',
     'p{margin:0;text-indent:1.5em;text-align:justify}\nh2{text-align:center;margin:2em 0 1em;page-break-before:always}\n');
   manifeste.push('<item id="css" href="livre.css" media-type="text/css"/>');
+
+  // Couverture : la première page du PDF, en image, déclarée comme couverture du livre
+  etat.textContent = 'Création de la couverture…';
+  const premiere = await pdf.getPage(1);
+  const v1 = premiere.getViewport({ scale: 1 });
+  const vue = premiere.getViewport({ scale: 1600 / v1.height });
+  const toile = document.createElement('canvas');
+  toile.width = Math.round(vue.width); toile.height = Math.round(vue.height);
+  const ctx = toile.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, toile.width, toile.height);
+  await premiere.render({ canvasContext: ctx, viewport: vue }).promise;
+  zip.file('OEBPS/images/couverture.jpg', await new Promise(r => toile.toBlob(r, 'image/jpeg', 0.9)));
+  zip.file('OEBPS/couverture.xhtml',
+`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="fr" lang="fr">
+<head><meta charset="utf-8"/><title>Couverture</title>
+<style>html,body{margin:0;padding:0;height:100%;text-align:center}img{max-width:100%;max-height:100%}</style></head>
+<body epub:type="cover"><img src="images/couverture.jpg" alt="Couverture"/></body>
+</html>`);
+  manifeste.push('<item id="couverture" href="images/couverture.jpg" media-type="image/jpeg" properties="cover-image"/>');
+  manifeste.push('<item id="page-couverture" href="couverture.xhtml" media-type="application/xhtml+xml"/>');
+  ordre.push('<itemref idref="page-couverture" linear="yes"/>');
   fichiers.forEach((contenu, i) => {
     const num = String(i + 1).padStart(4, '0');
     const corpsHtml = contenu.map(b => b.type === 'titre'
@@ -308,8 +331,8 @@ async function convertir(fichier) {
     <meta property="dcterms:modified">${maintenant}</meta>
     ${livre ? '' : `<meta property="rendition:layout">pre-paginated</meta>
     <meta property="rendition:orientation">auto</meta>
-    <meta property="rendition:spread">auto</meta>
-    <meta name="cover" content="img0001"/>`}
+    <meta property="rendition:spread">auto</meta>`}
+    <meta name="cover" content="${livre ? 'couverture' : 'img0001'}"/>
   </metadata>
   <manifest>
     <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>

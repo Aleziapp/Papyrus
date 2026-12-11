@@ -21,6 +21,7 @@ Tout se passe sur votre ordinateur : le PDF n'est envoyé nulle part.
 - BD : pages en images, mise en page fixe (fait).
 - Livres texte, étape 1 : paragraphes recollés, texte ajustable (fait).
 - Livres texte, étape 2 : chapitres et table des matières (à venir).
-- Livres texte, étape 3 : finitions, couverture, notes de bas de page (à venir).
+- Couverture : première page du PDF déclarée comme couverture (fait).
+- Livres texte, étape 3 : finitions, notes de bas de page (à venir).
 
 Bibliothèques incluses dans `lib/` : [pdf.js](https://github.com/mozilla/pdf.js) (Apache 2.0) et [JSZip](https://github.com/Stuk/jszip) (MIT).
