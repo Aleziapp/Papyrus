@@ -50,6 +50,134 @@ function echapper(t) {
   return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// ---------- Mode « livre » : PDF qui contient du vrai texte ----------
+
+// On regarde quelques pages : s'il y a beaucoup de texte, c'est un livre.
+async function estUnLivre(pdf) {
+  const n = Math.min(pdf.numPages, 12);
+  let lettres = 0;
+  for (let i = 1; i <= n; i++) {
+    const c = await (await pdf.getPage(i)).getTextContent();
+    lettres += c.items.reduce((s, it) => s + (it.str ? it.str.trim().length : 0), 0);
+  }
+  return lettres / n > 300;
+}
+
+// Transforme le texte d'une page en lignes (mots regroupés par hauteur).
+function lignesDeLaPage(contenu) {
+  const morceaux = contenu.items
+    .map(it => Object.assign({}, it, { str: (it.str || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u00AD]/g, '') }))
+    .filter(it => it.str.length)
+    .map(it => ({ s: it.str, x: it.transform[4], y: it.transform[5],
+                  t: Math.hypot(it.transform[2], it.transform[3]) || it.height, l: it.width }));
+  morceaux.sort((a, b) => (b.y - a.y) || (a.x - b.x));
+  const lignes = [];
+  for (const m of morceaux) {
+    const der = lignes[lignes.length - 1];
+    if (der && Math.abs(der.y - m.y) < Math.max(2, m.t * 0.4)) der.m.push(m);
+    else lignes.push({ y: m.y, m: [m] });
+  }
+  return lignes.map(li => {
+    li.m.sort((a, b) => a.x - b.x);
+    let texte = '', fin = -Infinity, taille = 0, nb = 0;
+    for (const m of li.m) {
+      if (texte && m.x - fin > m.t * 0.15 && !/\s$/.test(texte) && !/^\s/.test(m.s)) texte += ' ';
+      texte += m.s; fin = m.x + m.l;
+      taille += m.t * m.s.length; nb += m.s.length;
+    }
+    return { texte: texte.replace(/\s+/g, ' ').trim(), x0: li.m[0].x, x1: fin, y: li.y, taille: taille / Math.max(nb, 1) };
+  }).filter(l => l.texte);
+}
+
+function quantile(valeurs, q) {
+  const v = [...valeurs].sort((a, b) => a - b);
+  return v[Math.floor(q * (v.length - 1))] || 0;
+}
+
+async function livreEnZip(pdf, zip, manifeste, ordre) {
+  const n = pdf.numPages;
+  const pages = [];
+  for (let i = 1; i <= n; i++) {
+    etat.textContent = `Lecture du texte, page ${i} sur ${n}…`;
+    const page = await pdf.getPage(i);
+    let lignes = lignesDeLaPage(await page.getTextContent());
+    // Enlève les numéros de page (un nombre seul en haut ou en bas)
+    lignes = lignes.filter((l, k) => !((k === 0 || k === lignes.length - 1) && /^\d{1,4}$/.test(l.texte)));
+    pages.push(lignes);
+    page.cleanup();
+    barre.value = i / n * 0.9;
+  }
+
+  // Mesures du texte « normal » : taille des lettres et marges gauche/droite
+  const toutes = pages.flat();
+  const tailles = toutes.map(l => Math.round(l.taille * 2) / 2);
+  const compte = {};
+  tailles.forEach(t => compte[t] = (compte[t] || 0) + 1);
+  const corps = +Object.keys(compte).sort((a, b) => compte[b] - compte[a])[0];
+  const normales = toutes.filter(l => Math.abs(l.taille - corps) < corps * 0.1);
+  const gauche = quantile(normales.map(l => l.x0), 0.1);
+  const droite = quantile(normales.map(l => l.x1), 0.9);
+  const largeur = droite - gauche;
+
+  // Recolle les lignes en paragraphes
+  const blocs = [];          // { type: 'titre' | 'p', texte }
+  let courant = null, precedente = null;
+  const ponctuationFinale = /[.!?…:»"”)]$/;
+  for (const lignes of pages) {
+    lignes.forEach((l, k) => {
+      if (l.taille > corps * 1.25) {                    // Plus gros que le texte normal : un titre
+        const dernier = blocs[blocs.length - 1];
+        if (dernier && dernier.type === 'titre' && courant === null && k > 0) dernier.texte += ' ' + l.texte;
+        else blocs.push({ type: 'titre', texte: l.texte });
+        courant = null; precedente = null; return;
+      }
+      let nouveau = !courant;
+      if (!nouveau && precedente) {
+        const courte = precedente.x1 < droite - largeur * 0.12 && ponctuationFinale.test(precedente.texte);
+        const retrait = l.x0 > gauche + corps * 0.8 && l.x0 < gauche + largeur * 0.3;
+        const ecart = k > 0 && (lignes[k - 1].y - l.y) > corps * 2.2;
+        nouveau = courte || retrait || ecart;
+      }
+      if (nouveau) { courant = { type: 'p', texte: l.texte }; blocs.push(courant); }
+      else if (/\p{L}-$/u.test(courant.texte) && /^\p{Ll}/u.test(l.texte)) courant.texte = courant.texte.slice(0, -1) + l.texte;
+      else courant.texte += ' ' + l.texte;
+      precedente = l;
+    });
+  }
+
+  // Découpe en plusieurs fichiers : un nouveau à chaque titre, ou tous les ~60 000 caractères
+  const fichiers = [];
+  let actuel = [], taille = 0;
+  for (const b of blocs) {
+    if ((b.type === 'titre' && actuel.length) || taille > 60000) { fichiers.push(actuel); actuel = []; taille = 0; }
+    actuel.push(b); taille += b.texte.length;
+  }
+  if (actuel.length) fichiers.push(actuel);
+
+  zip.file('OEBPS/livre.css',
+    'p{margin:0;text-indent:1.5em;text-align:justify}\nh2{text-align:center;margin:2em 0 1em;page-break-before:always}\n');
+  manifeste.push('<item id="css" href="livre.css" media-type="text/css"/>');
+  fichiers.forEach((contenu, i) => {
+    const num = String(i + 1).padStart(4, '0');
+    const corpsHtml = contenu.map(b => b.type === 'titre'
+      ? `<h2>${echapper(b.texte)}</h2>` : `<p>${echapper(b.texte)}</p>`).join('\n');
+    zip.file(`OEBPS/texte${num}.xhtml`,
+`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="fr" lang="fr">
+<head><meta charset="utf-8"/><title>Partie ${i + 1}</title><link rel="stylesheet" href="livre.css"/></head>
+<body>
+${corpsHtml}
+</body>
+</html>`);
+    manifeste.push(`<item id="t${num}" href="texte${num}.xhtml" media-type="application/xhtml+xml"/>`);
+    ordre.push(`<itemref idref="t${num}"/>`);
+  });
+  barre.value = 1;
+}
+
+// ---------- Conversion ----------
+
 async function convertir(fichier) {
   try {
     etat.textContent = 'Lecture du PDF…';
@@ -64,6 +192,8 @@ async function convertir(fichier) {
       || fichier.name.replace(/\.pdf$/i, '');
     const auteur = (meta.info && meta.info.Author && meta.info.Author !== 'Unknown') ? meta.info.Author.trim() : '';
 
+    // Livre « texte » (vrai texte dans le PDF) ou BD scannée (images) ?
+    const livre = await estUnLivre(pdf);
     const zip = new JSZip();
     // Le fichier « mimetype » doit être le premier et non compressé
     zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
@@ -73,7 +203,7 @@ async function convertir(fichier) {
   <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
 </container>`);
     // Indique à Livres (Apple) que les pages sont à mise en page fixe
-    zip.file('META-INF/com.apple.ibooks.display-options.xml',
+    if (!livre) zip.file('META-INF/com.apple.ibooks.display-options.xml',
 `<?xml version="1.0" encoding="UTF-8"?>
 <display_options><platform name="*"><option name="fixed-layout">true</option></platform></display_options>`);
 
@@ -81,7 +211,9 @@ async function convertir(fichier) {
     const manifeste = [], ordre = [];
     let largeurRef = 0, hauteurRef = 0;
 
-    for (let i = 1; i <= n; i++) {
+    if (livre) {
+      await livreEnZip(pdf, zip, manifeste, ordre);
+    } else for (let i = 1; i <= n; i++) {
       etat.textContent = `Page ${i} sur ${n}…`;
       const page = await pdf.getPage(i);
       const vue = page.getViewport({ scale: ECHELLE });
@@ -121,7 +253,7 @@ async function convertir(fichier) {
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
 <head><meta charset="utf-8"/><title>${echapper(titre)}</title></head>
-<body><nav epub:type="toc"><ol><li><a href="page0001.xhtml">${echapper(titre)}</a></li></ol></nav></body>
+<body><nav epub:type="toc"><ol><li><a href="${livre ? 'texte0001' : 'page0001'}.xhtml">${echapper(titre)}</a></li></ol></nav></body>
 </html>`);
 
     const id = 'urn:uuid:' + (crypto.randomUUID ? crypto.randomUUID() : Date.now());
@@ -135,10 +267,10 @@ async function convertir(fichier) {
     ${auteur ? `<dc:creator>${echapper(auteur)}</dc:creator>` : ''}
     <dc:language>fr</dc:language>
     <meta property="dcterms:modified">${maintenant}</meta>
-    <meta property="rendition:layout">pre-paginated</meta>
+    ${livre ? '' : `<meta property="rendition:layout">pre-paginated</meta>
     <meta property="rendition:orientation">auto</meta>
     <meta property="rendition:spread">auto</meta>
-    <meta name="cover" content="img0001"/>
+    <meta name="cover" content="img0001"/>`}
   </metadata>
   <manifest>
     <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
@@ -157,7 +289,7 @@ async function convertir(fichier) {
     lien.download = nomFichier;
     lien.className = 'telecharger';
     lien.textContent = `Télécharger « ${nomFichier} » (${(epub.size / 1e6).toFixed(1)} Mo)`;
-    etat.textContent = `Terminé : ${n} pages converties.\nTitre : ${titre}\n`;
+    etat.textContent = `Terminé : ${n} pages converties (${livre ? 'livre texte' : 'BD en images'}).\nTitre : ${titre}\n`;
     etat.appendChild(lien);
   } catch (err) {
     console.error(err);

@@ -1,7 +1,11 @@
 # Convertisseur BD : PDF vers EPUB
 
-Transforme une bande dessinée en PDF (scannée) en livre EPUB lisible dans l'app **Livres** d'Apple.
-Chaque page du PDF devient une page du livre, sans déformation. Le titre est repris du PDF.
+Transforme un PDF en livre EPUB lisible dans l'app **Livres** d'Apple. L'outil choisit tout seul :
+
+- **Livre texte** (le PDF contient du vrai texte) : les paragraphes sont recollés, le texte s'adapte à l'écran, et on peut changer la police et la taille dans Livres.
+- **BD scannée** (le PDF ne contient que des images) : chaque page devient une page du livre, sans déformation.
+
+Le titre est repris du PDF.
 
 ## Utilisation
 
@@ -14,8 +18,9 @@ Tout se passe sur votre ordinateur : le PDF n'est envoyé nulle part.
 
 ## État
 
-- Étape 1 (fait) : pages en images, mise en page fixe, titre repris.
-- Étape 2 (à venir) : texte des bulles sélectionnable.
-- Étape 3 (à venir) : finitions.
+- BD : pages en images, mise en page fixe (fait).
+- Livres texte, étape 1 : paragraphes recollés, texte ajustable (fait).
+- Livres texte, étape 2 : chapitres et table des matières (à venir).
+- Livres texte, étape 3 : finitions, couverture, notes de bas de page (à venir).
 
 Bibliothèques incluses dans `lib/` : [pdf.js](https://github.com/mozilla/pdf.js) (Apache 2.0) et [JSZip](https://github.com/Stuk/jszip) (MIT).
