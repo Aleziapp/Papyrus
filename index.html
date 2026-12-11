@@ -64,12 +64,13 @@ async function estUnLivre(pdf) {
 }
 
 // Transforme le texte d'une page en lignes (mots regroupés par hauteur).
-function lignesDeLaPage(contenu) {
+function lignesDeLaPage(contenu, styleDe) {
   const morceaux = contenu.items
     .map(it => Object.assign({}, it, { str: (it.str || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u00AD]/g, '') }))
     .filter(it => it.str.length)
     .map(it => ({ s: it.str, x: it.transform[4], y: it.transform[5],
-                  t: Math.hypot(it.transform[2], it.transform[3]) || it.height, l: it.width }));
+                  t: Math.hypot(it.transform[2], it.transform[3]) || it.height, l: it.width,
+                  st: styleDe(it.fontName) }));
   morceaux.sort((a, b) => (b.y - a.y) || (a.x - b.x));
   const lignes = [];
   for (const m of morceaux) {
@@ -79,14 +80,39 @@ function lignesDeLaPage(contenu) {
   }
   return lignes.map(li => {
     li.m.sort((a, b) => a.x - b.x);
-    let texte = '', fin = -Infinity, taille = 0, nb = 0;
+    // On garde, pour chaque bout de texte, s'il est en gras (g) ou en italique (i)
+    const bouts = [];
+    let fin = -Infinity, taille = 0, nb = 0, gras = 0;
     for (const m of li.m) {
-      if (texte && m.x - fin > m.t * 0.15 && !/\s$/.test(texte) && !/^\s/.test(m.s)) texte += ' ';
-      texte += m.s; fin = m.x + m.l;
+      let s = m.s;
+      if (bouts.length && m.x - fin > m.t * 0.15 && !/\s$/.test(bouts[bouts.length - 1].s) && !/^\s/.test(s)) s = ' ' + s;
+      const der = bouts[bouts.length - 1];
+      if (der && der.st === m.st) der.s += s; else bouts.push({ s, st: m.st });
+      fin = m.x + m.l;
       taille += m.t * m.s.length; nb += m.s.length;
+      if (m.st.includes('g')) gras += m.s.trim().length;
     }
-    return { texte: texte.replace(/\s+/g, ' ').trim(), x0: li.m[0].x, x1: fin, y: li.y, taille: taille / Math.max(nb, 1) };
+    const texte = bouts.map(b => b.s).join('').replace(/\s+/g, ' ').trim();
+    return { texte, html: enHtml(bouts), x0: li.m[0].x, x1: fin, y: li.y,
+             taille: taille / Math.max(nb, 1), toutGras: gras >= texte.replace(/\s/g, '').length * 0.9 };
   }).filter(l => l.texte);
+}
+
+// Transforme les bouts de texte en HTML, avec <b> pour le gras et <i> pour l'italique
+function enHtml(bouts) {
+  let html = '';
+  bouts.forEach((b, k) => {
+    let s = b.s.replace(/\s+/g, ' ');
+    if (k === 0) s = s.replace(/^ /, '');
+    if (k === bouts.length - 1) s = s.replace(/ $/, '');
+    const avant = s.match(/^ */)[0], apres = s.match(/ *$/)[0], coeur = s.trim();
+    if (!coeur) { html += s; return; }
+    let h = echapper(coeur);
+    if (b.st.includes('i')) h = `<i>${h}</i>`;
+    if (b.st.includes('g')) h = `<b>${h}</b>`;
+    html += avant + h + apres;
+  });
+  return html.replace(/<\/b>(\s*)<b>/g, '$1').replace(/<\/i>(\s*)<i>/g, '$1');
 }
 
 function quantile(valeurs, q) {
@@ -100,7 +126,16 @@ async function livreEnZip(pdf, zip, manifeste, ordre) {
   for (let i = 1; i <= n; i++) {
     etat.textContent = `Lecture du texte, page ${i} sur ${n}…`;
     const page = await pdf.getPage(i);
-    let lignes = lignesDeLaPage(await page.getTextContent());
+    await page.getOperatorList();   // charge les polices de la page
+    const styleDe = nom => {
+      try {
+        const p = page.commonObjs.get(nom);
+        const n = (p.name || p.loadedName || '').toLowerCase();
+        return (p.bold || /bold|black|heavy|semibold|demi/.test(n) ? 'g' : '')
+             + (p.italic || /italic|oblique/.test(n) ? 'i' : '');
+      } catch (e) { return ''; }
+    };
+    let lignes = lignesDeLaPage(await page.getTextContent(), styleDe);
     // Enlève les numéros de page (un nombre seul en haut ou en bas)
     lignes = lignes.filter((l, k) => !((k === 0 || k === lignes.length - 1) && /^\d{1,4}$/.test(l.texte)));
     pages.push(lignes);
@@ -136,11 +171,15 @@ async function livreEnZip(pdf, zip, manifeste, ordre) {
         const courte = precedente.x1 < droite - largeur * 0.12 && ponctuationFinale.test(precedente.texte);
         const retrait = l.x0 > gauche + corps * 0.8 && l.x0 < gauche + largeur * 0.3;
         const ecart = k > 0 && (lignes[k - 1].y - l.y) > corps * 2.2;
-        nouveau = courte || retrait || ecart;
+        const tresCourte = precedente.x1 < gauche + largeur * 0.7;            // titre ou ligne isolée
+        const liste = /^(\d{1,2}|[a-z])[.)]\s/.test(l.texte);                  // « 1. », « a. »…
+        const changeDeStyle = l.toutGras !== precedente.toutGras;              // passage gras / normal
+        nouveau = courte || retrait || ecart || tresCourte || liste || changeDeStyle;
       }
-      if (nouveau) { courant = { type: 'p', texte: l.texte }; blocs.push(courant); }
-      else if (/\p{L}-$/u.test(courant.texte) && /^\p{Ll}/u.test(l.texte)) courant.texte = courant.texte.slice(0, -1) + l.texte;
-      else courant.texte += ' ' + l.texte;
+      if (nouveau) { courant = { type: 'p', texte: l.texte, html: l.html }; blocs.push(courant); }
+      else if (/\p{L}-$/u.test(courant.html) && /^\p{Ll}/u.test(l.texte)) {
+        courant.texte = courant.texte.slice(0, -1) + l.texte; courant.html = courant.html.slice(0, -1) + l.html;
+      } else { courant.texte += ' ' + l.texte; courant.html += ' ' + l.html; }
       precedente = l;
     });
   }
@@ -160,7 +199,7 @@ async function livreEnZip(pdf, zip, manifeste, ordre) {
   fichiers.forEach((contenu, i) => {
     const num = String(i + 1).padStart(4, '0');
     const corpsHtml = contenu.map(b => b.type === 'titre'
-      ? `<h2>${echapper(b.texte)}</h2>` : `<p>${echapper(b.texte)}</p>`).join('\n');
+      ? `<h2>${echapper(b.texte)}</h2>` : `<p>${b.html.replace(/<\/b>(\s*)<b>/g, '$1').replace(/<\/i>(\s*)<i>/g, '$1')}</p>`).join('\n');
     zip.file(`OEBPS/texte${num}.xhtml`,
 `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
