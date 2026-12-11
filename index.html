@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Convertisseur BD : PDF vers EPUB</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; color: #222; }
+  h1 { font-size: 1.5rem; }
+  #zone { border: 2px dashed #999; border-radius: 12px; padding: 40px; text-align: center; cursor: pointer; }
+  #zone.survol { background: #eef6ff; border-color: #3a7bd5; }
+  #etat { margin-top: 20px; white-space: pre-line; }
+  progress { width: 100%; height: 18px; margin-top: 12px; display: none; }
+  a.telecharger { display: inline-block; margin-top: 16px; padding: 10px 18px; background: #3a7bd5; color: #fff; border-radius: 8px; text-decoration: none; }
+</style>
+</head>
+<body>
+<h1>Convertir une BD (PDF) en EPUB</h1>
+<p>Déposez un fichier PDF ci-dessous. Tout se passe sur votre ordinateur : rien n'est envoyé sur Internet.</p>
+
+<div id="zone">Glissez votre PDF ici, ou cliquez pour le choisir
+  <input type="file" id="fichier" accept="application/pdf" hidden>
+</div>
+<progress id="barre" value="0" max="1"></progress>
+<div id="etat"></div>
+
+<script src="lib/pdf.min.js"></script>
+<script src="lib/pdf.worker.min.js"></script>
+<script src="lib/jszip.min.js"></script>
+<script>
+// Qualité des images : on dessine chaque page 1,5 fois plus grande que sa taille PDF
+const ECHELLE = 1.5;
+const QUALITE_JPEG = 0.85;
+
+const zone = document.getElementById('zone');
+const champ = document.getElementById('fichier');
+const etat = document.getElementById('etat');
+const barre = document.getElementById('barre');
+
+zone.addEventListener('click', () => champ.click());
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('survol'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('survol'));
+zone.addEventListener('drop', e => {
+  e.preventDefault(); zone.classList.remove('survol');
+  if (e.dataTransfer.files[0]) convertir(e.dataTransfer.files[0]);
+});
+champ.addEventListener('change', () => { if (champ.files[0]) convertir(champ.files[0]); });
+
+function echapper(t) {
+  return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+async function convertir(fichier) {
+  try {
+    etat.textContent = 'Lecture du PDF…';
+    barre.style.display = 'block'; barre.value = 0;
+
+    const donnees = new Uint8Array(await fichier.arrayBuffer());
+    const pdf = await pdfjsLib.getDocument({ data: donnees }).promise;
+
+    // Titre : celui enregistré dans le PDF, sinon le nom du fichier
+    const meta = await pdf.getMetadata().catch(() => ({}));
+    const titre = (meta.info && meta.info.Title && meta.info.Title.trim())
+      || fichier.name.replace(/\.pdf$/i, '');
+    const auteur = (meta.info && meta.info.Author && meta.info.Author !== 'Unknown') ? meta.info.Author.trim() : '';
+
+    const zip = new JSZip();
+    // Le fichier « mimetype » doit être le premier et non compressé
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+    zip.file('META-INF/container.xml',
+`<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>`);
+    // Indique à Livres (Apple) que les pages sont à mise en page fixe
+    zip.file('META-INF/com.apple.ibooks.display-options.xml',
+`<?xml version="1.0" encoding="UTF-8"?>
+<display_options><platform name="*"><option name="fixed-layout">true</option></platform></display_options>`);
+
+    const n = pdf.numPages;
+    const manifeste = [], ordre = [];
+    let largeurRef = 0, hauteurRef = 0;
+
+    for (let i = 1; i <= n; i++) {
+      etat.textContent = `Page ${i} sur ${n}…`;
+      const page = await pdf.getPage(i);
+      const vue = page.getViewport({ scale: ECHELLE });
+      const toile = document.createElement('canvas');
+      toile.width = Math.round(vue.width);
+      toile.height = Math.round(vue.height);
+      const ctx = toile.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, toile.width, toile.height);
+      await page.render({ canvasContext: ctx, viewport: vue }).promise;
+      const image = await new Promise(r => toile.toBlob(r, 'image/jpeg', QUALITE_JPEG));
+      page.cleanup();
+
+      const W = toile.width, H = toile.height;
+      if (i === 1) { largeurRef = W; hauteurRef = H; }
+      const num = String(i).padStart(4, '0');
+      zip.file(`OEBPS/images/page${num}.jpg`, image);
+      zip.file(`OEBPS/page${num}.xhtml`,
+`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=${W}, height=${H}"/>
+<title>Page ${i}</title>
+<style>html,body{margin:0;padding:0;width:${W}px;height:${H}px;overflow:hidden}img{display:block;width:${W}px;height:${H}px}</style>
+</head>
+<body><img src="images/page${num}.jpg" alt="Page ${i}"/></body>
+</html>`);
+      manifeste.push(`<item id="img${num}" href="images/page${num}.jpg" media-type="image/jpeg"${i === 1 ? ' properties="cover-image"' : ''}/>`);
+      manifeste.push(`<item id="p${num}" href="page${num}.xhtml" media-type="application/xhtml+xml"/>`);
+      ordre.push(`<itemref idref="p${num}"/>`);
+      barre.value = i / n;
+    }
+
+    zip.file('OEBPS/nav.xhtml',
+`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head><meta charset="utf-8"/><title>${echapper(titre)}</title></head>
+<body><nav epub:type="toc"><ol><li><a href="page0001.xhtml">${echapper(titre)}</a></li></ol></nav></body>
+</html>`);
+
+    const id = 'urn:uuid:' + (crypto.randomUUID ? crypto.randomUUID() : Date.now());
+    const maintenant = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    zip.file('OEBPS/content.opf',
+`<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="fr">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="bookid">${id}</dc:identifier>
+    <dc:title>${echapper(titre)}</dc:title>
+    ${auteur ? `<dc:creator>${echapper(auteur)}</dc:creator>` : ''}
+    <dc:language>fr</dc:language>
+    <meta property="dcterms:modified">${maintenant}</meta>
+    <meta property="rendition:layout">pre-paginated</meta>
+    <meta property="rendition:orientation">auto</meta>
+    <meta property="rendition:spread">auto</meta>
+    <meta name="cover" content="img0001"/>
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    ${manifeste.join('\n    ')}
+  </manifest>
+  <spine>
+    ${ordre.join('\n    ')}
+  </spine>
+</package>`);
+
+    etat.textContent = 'Fabrication du fichier EPUB…';
+    const epub = await zip.generateAsync({ type: 'blob', mimeType: 'application/epub+zip', compression: 'DEFLATE' });
+    const nomFichier = titre.replace(/[\\/:*?"<>|]/g, '').trim() + '.epub';
+    const lien = document.createElement('a');
+    lien.href = URL.createObjectURL(epub);
+    lien.download = nomFichier;
+    lien.className = 'telecharger';
+    lien.textContent = `Télécharger « ${nomFichier} » (${(epub.size / 1e6).toFixed(1)} Mo)`;
+    etat.textContent = `Terminé : ${n} pages converties.\nTitre : ${titre}\n`;
+    etat.appendChild(lien);
+  } catch (err) {
+    console.error(err);
+    etat.textContent = 'Oups, la conversion a échoué : ' + err.message;
+  }
+}
+</script>
+</body>
+</html>
