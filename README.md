@@ -9,10 +9,11 @@ Le titre est repris du PDF.
 
 ## Utilisation
 
-1. Téléchargez ce dossier (bouton vert « Code » puis « Download ZIP ») et décompressez-le.
-2. Double-cliquez sur `index.html` : la page s'ouvre dans votre navigateur.
-3. Déposez votre PDF dans le cadre, attendez la fin, puis cliquez sur « Télécharger ».
-4. Envoyez le fichier `.epub` sur votre iPhone (AirDrop, Fichiers ou Mail) et ouvrez-le avec Livres.
+1. Ouvrez la page de l'outil (en ligne, ou `index.html` sur un ordinateur).
+2. Touchez « Choisir un PDF » et attendez la fin de la conversion.
+3. Touchez « Ajouter à Livres » : sur iPhone, le menu de partage s'ouvre, choisissez Livres.
+
+Le code de conversion est dans `convertisseur.js`, l'interface dans `index.html`.
 
 Tout se passe sur votre ordinateur : le PDF n'est envoyé nulle part.
 

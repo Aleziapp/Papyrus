@@ -4,372 +4,231 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Convertisseur PDF vers EPUB</title>
-<meta name="claude:search" content="Outil qui convertit un PDF en livre EPUB pour l'app Livres. On dépose un PDF, la page reconstruit les paragraphes d'un livre texte ou garde les pages en images pour une bande dessinée, puis propose de télécharger l'EPUB. Convertisseur de livres numériques, simple page avec une zone de dépôt.">
+<meta name="claude:search" content="Outil qui convertit un PDF en livre EPUB pour l'app Livres. On choisit un PDF, la page reconstruit les paragraphes d'un livre texte ou garde les pages en images pour une bande dessinée, puis propose d'ajouter l'EPUB à Livres. Grand bouton, barre de progression et aperçu de la couverture sur fond bleu nuit.">
+<meta name="theme-color" content="#1b2559">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,600;7..72,700&display=swap" rel="stylesheet">
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; color: #222; }
-  h1 { font-size: 1.5rem; }
-  #zone { border: 2px dashed #999; border-radius: 12px; padding: 40px; text-align: center; cursor: pointer; }
-  #zone.survol { background: #eef6ff; border-color: #3a7bd5; }
-  #etat { margin-top: 20px; white-space: pre-line; }
-  progress { width: 100%; height: 18px; margin-top: 12px; display: none; }
-  a.telecharger { display: inline-block; margin-top: 16px; padding: 10px 18px; background: #3a7bd5; color: #fff; border-radius: 8px; text-decoration: none; }
+/*
+VOICE: calme et rassurant, un outil qu'on utilise d'une main sur le canapé.
+IDEA: une étagère de bibliothèque : le PDF entre d'un côté, un livre en sort.
+PICTURE: l'outil lui-même, au centre, avec un livre dessiné qui devient la vraie couverture à la fin.
+COLOUR and TYPE: bleu nuit dominant, blanc, corail pour l'action ; Literata pour les titres, police système pour le reste.
+LAYOUT: bandeau bleu en haut, carte blanche qui le chevauche, trois étapes, une colonne sur téléphone.
+*/
+:root{color-scheme:light dark;
+  --nuit:#1b2559;--bg:light-dark(#eef0f7,#0c1030);--carte:light-dark(#ffffff,#161c44);
+  --ink:light-dark(#141a3a,#eef0fb);--doux:light-dark(#5a6188,#a9b0d6);--trait:light-dark(#dfe2ef,#2a3166);
+  --corail:#ff6a3d;--corail-fonce:#e2522a;--ok:light-dark(#1f7a4d,#5fd49a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;min-height:100vh}
+header{background:var(--nuit);color:#fff;padding:clamp(36px,7vw,72px) max(5vw,20px) 120px;text-align:center}
+h1{font-family:Literata,Georgia,serif;font-weight:700;font-size:clamp(32px,7vw,50px);line-height:1.05;margin:0 0 12px;text-wrap:balance}
+header p{margin:0 auto;max-width:34ch;color:#c9cff0;font-size:17px}
+main{max-width:560px;margin:-84px auto 0;padding:0 16px 40px}
+.carte{background:var(--carte);border-radius:24px;padding:28px 22px;box-shadow:0 18px 50px rgba(15,20,60,.18);text-align:center}
+.livre{width:132px;height:184px;margin:0 auto 22px;position:relative}
+.livre svg,.livre img{width:100%;height:100%;display:block}
+.livre img{object-fit:cover;border-radius:3px 8px 8px 3px;box-shadow:-4px 0 0 #0003 inset,0 12px 28px rgba(15,20,60,.35)}
+.travail .livre svg{animation:balance 1.6s ease-in-out infinite}
+@keyframes balance{50%{transform:translateY(-6px) rotate(-2deg)}}
+h2{font-family:Literata,Georgia,serif;font-size:24px;line-height:1.2;margin:0 0 6px;text-wrap:balance;overflow-wrap:anywhere}
+#travail-titre{font-size:19px}
+.info{color:var(--doux);margin:0 0 22px;font-size:15px}
+.bouton{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;border:0;border-radius:16px;
+  background:var(--corail);color:#fff;font:600 18px system-ui,-apple-system,sans-serif;cursor:pointer;text-decoration:none}
+.bouton:hover{background:var(--corail-fonce)}
+.bouton:focus-visible,.lien:focus-visible{outline:3px solid #7aa2ff;outline-offset:3px}
+.second{background:transparent;color:var(--ink);border:2px solid var(--trait);margin-top:12px;font-size:16px;min-height:50px}
+.second:hover{background:var(--trait)}
+.lien{display:inline-block;margin-top:16px;color:var(--doux);background:none;border:0;font:inherit;text-decoration:underline;cursor:pointer;min-height:44px}
+.depot{border:2px dashed transparent;border-radius:28px;transition:border-color .2s}
+.depot.survol{border-color:var(--corail)}
+.indice{color:var(--doux);font-size:14px;margin:12px 0 0}
+.barre{height:12px;background:var(--trait);border-radius:99px;overflow:hidden;margin:4px 0 10px}
+.barre i{display:block;height:100%;width:0;background:var(--corail);border-radius:99px;transition:width .2s}
+.pourcent{font-variant-numeric:tabular-nums;font-weight:600}
+.erreur h2{color:var(--corail-fonce)}
+.etapes{list-style:none;padding:0;margin:28px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;text-align:center;font-size:14px;color:var(--doux)}
+.etapes b{display:grid;place-items:center;width:34px;height:34px;margin:0 auto 6px;border-radius:50%;background:var(--carte);color:var(--ink);border:2px solid var(--trait);font-size:15px}
+.etapes .fait b{background:var(--ok);border-color:var(--ok);color:#fff}
+.etapes .actif b{background:var(--corail);border-color:var(--corail);color:#fff}
+footer{text-align:center;color:var(--doux);font-size:14px;padding:0 20px 36px}
+[hidden]{display:none!important}
+@media (hover:none){.indice{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<h1>Convertir un PDF en EPUB</h1>
-<p>Déposez un fichier PDF ci-dessous. Tout se passe sur votre ordinateur : rien n'est envoyé sur Internet.</p>
+<header>
+  <h1>Vos PDF, prêts pour Livres</h1>
+  <p>Choisissez un PDF : vous obtenez un livre EPUB à ouvrir sur votre iPhone.</p>
+</header>
 
-<div id="zone">Touchez ici pour choisir votre PDF (ou glissez-le)
-  <input type="file" id="fichier" accept="application/pdf" hidden>
-</div>
-<progress id="barre" value="0" max="1"></progress>
-<div id="etat"></div>
+<main>
+  <section class="carte depot" id="carte" aria-live="polite">
+    <div class="livre" id="visuel">
+      <svg viewBox="0 0 132 184" aria-hidden="true">
+        <rect x="10" y="6" width="116" height="172" rx="8" fill="#0d1440" opacity=".25"/>
+        <rect x="4" y="2" width="116" height="172" rx="8" fill="#ff6a3d"/>
+        <rect x="4" y="2" width="14" height="172" rx="4" fill="#e2522a"/>
+        <rect x="30" y="34" width="72" height="8" rx="4" fill="#fff" opacity=".9"/>
+        <rect x="30" y="50" width="52" height="8" rx="4" fill="#fff" opacity=".6"/>
+        <path d="M44 104h44M66 86v40m-14-14 14 14 14-14" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </svg>
+    </div>
+
+    <div id="vue-accueil">
+      <h2>Quel PDF voulez-vous convertir ?</h2>
+      <p class="info">Livres, romans ou bandes dessinées.</p>
+      <label class="bouton" for="fichier">Choisir un PDF</label>
+      <input type="file" id="fichier" accept="application/pdf,.pdf" hidden>
+      <p class="indice">Sur ordinateur, vous pouvez aussi le glisser ici.</p>
+    </div>
+
+    <div id="vue-travail" hidden>
+      <h2 id="travail-titre">Conversion en cours</h2>
+      <p class="info" id="travail-texte">Lecture du PDF</p>
+      <div class="barre"><i id="barre"></i></div>
+      <p class="pourcent" id="pourcent">0 %</p>
+    </div>
+
+    <div id="vue-fin" hidden>
+      <h2 id="fin-titre"></h2>
+      <p class="info" id="fin-info"></p>
+      <button class="bouton" id="ajouter" type="button">Ajouter à Livres</button>
+      <button class="bouton second" id="telecharger" type="button">Enregistrer le fichier</button>
+      <button class="lien" id="encore" type="button">Convertir un autre PDF</button>
+    </div>
+
+    <div id="vue-erreur" class="erreur" hidden>
+      <h2>La conversion n'a pas marché</h2>
+      <p class="info" id="erreur-texte"></p>
+      <button class="bouton" id="reessayer" type="button">Choisir un autre PDF</button>
+    </div>
+
+    <ol class="etapes" id="etapes">
+      <li class="actif"><b>1</b>Choisir</li>
+      <li><b>2</b>Convertir</li>
+      <li><b>3</b>Lire</li>
+    </ol>
+  </section>
+</main>
+
+<footer>Tout se passe sur votre appareil : votre PDF n'est envoyé nulle part.</footer>
 
 <script src="lib/pdf.min.js"></script>
 <script src="lib/pdf.worker.min.js"></script>
 <script src="lib/jszip.min.js"></script>
+<script src="convertisseur.js"></script>
 <script>
-// Qualité des images : on dessine chaque page 1,5 fois plus grande que sa taille PDF
-const ECHELLE = 1.5;
-const QUALITE_JPEG = 0.85;
+{
+  const $ = id => document.getElementById(id);
+  const vues = ['accueil', 'travail', 'fin', 'erreur'];
+  const svgLivre = $('visuel').innerHTML;
+  let resultat = null, urlCouv = null;
 
-const zone = document.getElementById('zone');
-const champ = document.getElementById('fichier');
-const etat = document.getElementById('etat');
-const barre = document.getElementById('barre');
-
-zone.addEventListener('click', () => champ.click());
-zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('survol'); });
-zone.addEventListener('dragleave', () => zone.classList.remove('survol'));
-zone.addEventListener('drop', e => {
-  e.preventDefault(); zone.classList.remove('survol');
-  if (e.dataTransfer.files[0]) convertir(e.dataTransfer.files[0]);
-});
-champ.addEventListener('change', () => { if (champ.files[0]) convertir(champ.files[0]); });
-
-function echapper(t) {
-  return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-// ---------- Mode « livre » : PDF qui contient du vrai texte ----------
-
-// On regarde quelques pages : s'il y a beaucoup de texte, c'est un livre.
-async function estUnLivre(pdf) {
-  const n = Math.min(pdf.numPages, 12);
-  let lettres = 0;
-  for (let i = 1; i <= n; i++) {
-    const c = await (await pdf.getPage(i)).getTextContent();
-    lettres += c.items.reduce((s, it) => s + (it.str ? it.str.trim().length : 0), 0);
-  }
-  return lettres / n > 300;
-}
-
-// Transforme le texte d'une page en lignes (mots regroupés par hauteur).
-function lignesDeLaPage(contenu, styleDe) {
-  const morceaux = contenu.items
-    .map(it => Object.assign({}, it, { str: (it.str || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u00AD]/g, '') }))
-    .filter(it => it.str.length)
-    .map(it => ({ s: it.str, x: it.transform[4], y: it.transform[5],
-                  t: Math.hypot(it.transform[2], it.transform[3]) || it.height, l: it.width,
-                  st: styleDe(it.fontName) }));
-  morceaux.sort((a, b) => (b.y - a.y) || (a.x - b.x));
-  const lignes = [];
-  for (const m of morceaux) {
-    const der = lignes[lignes.length - 1];
-    if (der && Math.abs(der.y - m.y) < Math.max(2, m.t * 0.4)) der.m.push(m);
-    else lignes.push({ y: m.y, m: [m] });
-  }
-  return lignes.map(li => {
-    li.m.sort((a, b) => a.x - b.x);
-    // On garde, pour chaque bout de texte, s'il est en gras (g) ou en italique (i)
-    const bouts = [];
-    let fin = -Infinity, taille = 0, nb = 0, gras = 0;
-    for (const m of li.m) {
-      let s = m.s;
-      if (bouts.length && m.x - fin > m.t * 0.15 && !/\s$/.test(bouts[bouts.length - 1].s) && !/^\s/.test(s)) s = ' ' + s;
-      const der = bouts[bouts.length - 1];
-      if (der && der.st === m.st) der.s += s; else bouts.push({ s, st: m.st });
-      fin = m.x + m.l;
-      taille += m.t * m.s.length; nb += m.s.length;
-      if (m.st.includes('g')) gras += m.s.trim().length;
-    }
-    const texte = bouts.map(b => b.s).join('').replace(/\s+/g, ' ').trim();
-    return { texte, html: enHtml(bouts), x0: li.m[0].x, x1: fin, y: li.y,
-             taille: taille / Math.max(nb, 1), toutGras: gras >= texte.replace(/\s/g, '').length * 0.9 };
-  }).filter(l => l.texte);
-}
-
-// Transforme les bouts de texte en HTML, avec <b> pour le gras et <i> pour l'italique
-function enHtml(bouts) {
-  let html = '';
-  bouts.forEach((b, k) => {
-    let s = b.s.replace(/\s+/g, ' ');
-    if (k === 0) s = s.replace(/^ /, '');
-    if (k === bouts.length - 1) s = s.replace(/ $/, '');
-    const avant = s.match(/^ */)[0], apres = s.match(/ *$/)[0], coeur = s.trim();
-    if (!coeur) { html += s; return; }
-    let h = echapper(coeur);
-    if (b.st.includes('i')) h = `<i>${h}</i>`;
-    if (b.st.includes('g')) h = `<b>${h}</b>`;
-    html += avant + h + apres;
-  });
-  return html.replace(/<\/b>(\s*)<b>/g, '$1').replace(/<\/i>(\s*)<i>/g, '$1');
-}
-
-function quantile(valeurs, q) {
-  const v = [...valeurs].sort((a, b) => a - b);
-  return v[Math.floor(q * (v.length - 1))] || 0;
-}
-
-async function livreEnZip(pdf, zip, manifeste, ordre) {
-  const n = pdf.numPages;
-  const pages = [];
-  for (let i = 1; i <= n; i++) {
-    etat.textContent = `Lecture du texte, page ${i} sur ${n}…`;
-    const page = await pdf.getPage(i);
-    await page.getOperatorList();   // charge les polices de la page
-    const styleDe = nom => {
-      try {
-        const p = page.commonObjs.get(nom);
-        const n = (p.name || p.loadedName || '').toLowerCase();
-        return (p.bold || /bold|black|heavy|semibold|demi/.test(n) ? 'g' : '')
-             + (p.italic || /italic|oblique/.test(n) ? 'i' : '');
-      } catch (e) { return ''; }
-    };
-    let lignes = lignesDeLaPage(await page.getTextContent(), styleDe);
-    // Enlève les numéros de page (un nombre seul en haut ou en bas)
-    lignes = lignes.filter((l, k) => !((k === 0 || k === lignes.length - 1) && /^\d{1,4}$/.test(l.texte)));
-    pages.push(lignes);
-    page.cleanup();
-    barre.value = i / n * 0.9;
-  }
-
-  // Mesures du texte « normal » : taille des lettres et marges gauche/droite
-  const toutes = pages.flat();
-  const tailles = toutes.map(l => Math.round(l.taille * 2) / 2);
-  const compte = {};
-  tailles.forEach(t => compte[t] = (compte[t] || 0) + 1);
-  const corps = +Object.keys(compte).sort((a, b) => compte[b] - compte[a])[0];
-  const normales = toutes.filter(l => Math.abs(l.taille - corps) < corps * 0.1);
-  const gauche = quantile(normales.map(l => l.x0), 0.1);
-  const droite = quantile(normales.map(l => l.x1), 0.9);
-  const largeur = droite - gauche;
-
-  // Recolle les lignes en paragraphes
-  const blocs = [];          // { type: 'titre' | 'p', texte }
-  let courant = null, precedente = null;
-  const ponctuationFinale = /[.!?…:»"”)]$/;
-  for (const lignes of pages) {
-    lignes.forEach((l, k) => {
-      if (l.taille > corps * 1.25) {                    // Plus gros que le texte normal : un titre
-        const dernier = blocs[blocs.length - 1];
-        if (dernier && dernier.type === 'titre' && courant === null && k > 0) dernier.texte += ' ' + l.texte;
-        else blocs.push({ type: 'titre', texte: l.texte });
-        courant = null; precedente = null; return;
-      }
-      let nouveau = !courant;
-      if (!nouveau && precedente) {
-        const courte = precedente.x1 < droite - largeur * 0.12 && ponctuationFinale.test(precedente.texte);
-        const retrait = l.x0 > gauche + corps * 0.8 && l.x0 < gauche + largeur * 0.3;
-        const ecart = k > 0 && (lignes[k - 1].y - l.y) > corps * 2.2;
-        const tresCourte = precedente.x1 < gauche + largeur * 0.7;            // titre ou ligne isolée
-        const liste = /^(\d{1,2}|[a-z])[.)]\s/.test(l.texte);                  // « 1. », « a. »…
-        const changeDeStyle = l.toutGras !== precedente.toutGras;              // passage gras / normal
-        nouveau = courte || retrait || ecart || tresCourte || liste || changeDeStyle;
-      }
-      if (nouveau) { courant = { type: 'p', texte: l.texte, html: l.html }; blocs.push(courant); }
-      else if (/\p{L}-$/u.test(courant.html) && /^\p{Ll}/u.test(l.texte)) {
-        courant.texte = courant.texte.slice(0, -1) + l.texte; courant.html = courant.html.slice(0, -1) + l.html;
-      } else { courant.texte += ' ' + l.texte; courant.html += ' ' + l.html; }
-      precedente = l;
+  function montrer(vue, etape) {
+    vues.forEach(v => $('vue-' + v).hidden = v !== vue);
+    $('carte').classList.toggle('travail', vue === 'travail');
+    [...$('etapes').children].forEach((li, k) => {
+      li.className = k + 1 < etape ? 'fait' : k + 1 === etape ? 'actif' : '';
     });
   }
 
-  // Découpe en plusieurs fichiers : un nouveau à chaque titre, ou tous les ~60 000 caractères
-  const fichiers = [];
-  let actuel = [], taille = 0;
-  for (const b of blocs) {
-    if ((b.type === 'titre' && actuel.length) || taille > 60000) { fichiers.push(actuel); actuel = []; taille = 0; }
-    actuel.push(b); taille += b.texte.length;
+  function accueil() {
+    resultat = null;
+    if (urlCouv) URL.revokeObjectURL(urlCouv), urlCouv = null;
+    $('visuel').innerHTML = svgLivre;
+    $('fichier').value = '';
+    montrer('accueil', 1);
   }
-  if (actuel.length) fichiers.push(actuel);
 
-  zip.file('OEBPS/livre.css',
-    'p{margin:0;text-indent:1.5em;text-align:justify}\nh2{text-align:center;margin:2em 0 1em;page-break-before:always}\n');
-  manifeste.push('<item id="css" href="livre.css" media-type="text/css"/>');
-
-  // Couverture : la première page du PDF, en image, déclarée comme couverture du livre
-  etat.textContent = 'Création de la couverture…';
-  const premiere = await pdf.getPage(1);
-  const v1 = premiere.getViewport({ scale: 1 });
-  const vue = premiere.getViewport({ scale: 1600 / v1.height });
-  const toile = document.createElement('canvas');
-  toile.width = Math.round(vue.width); toile.height = Math.round(vue.height);
-  const ctx = toile.getContext('2d');
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, toile.width, toile.height);
-  await premiere.render({ canvasContext: ctx, viewport: vue }).promise;
-  zip.file('OEBPS/images/couverture.jpg', await new Promise(r => toile.toBlob(r, 'image/jpeg', 0.9)));
-  zip.file('OEBPS/couverture.xhtml',
-`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="fr" lang="fr">
-<head><meta charset="utf-8"/><title>Couverture</title>
-<style>html,body{margin:0;padding:0;height:100%;text-align:center}img{max-width:100%;max-height:100%}</style></head>
-<body epub:type="cover"><img src="images/couverture.jpg" alt="Couverture"/></body>
-</html>`);
-  manifeste.push('<item id="couverture" href="images/couverture.jpg" media-type="image/jpeg" properties="cover-image"/>');
-  manifeste.push('<item id="page-couverture" href="couverture.xhtml" media-type="application/xhtml+xml"/>');
-  ordre.push('<itemref idref="page-couverture" linear="yes"/>');
-  fichiers.forEach((contenu, i) => {
-    const num = String(i + 1).padStart(4, '0');
-    const corpsHtml = contenu.map(b => b.type === 'titre'
-      ? `<h2>${echapper(b.texte)}</h2>` : `<p>${b.html.replace(/<\/b>(\s*)<b>/g, '$1').replace(/<\/i>(\s*)<i>/g, '$1')}</p>`).join('\n');
-    zip.file(`OEBPS/texte${num}.xhtml`,
-`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="fr" lang="fr">
-<head><meta charset="utf-8"/><title>Partie ${i + 1}</title><link rel="stylesheet" href="livre.css"/></head>
-<body>
-${corpsHtml}
-</body>
-</html>`);
-    manifeste.push(`<item id="t${num}" href="texte${num}.xhtml" media-type="application/xhtml+xml"/>`);
-    ordre.push(`<itemref idref="t${num}"/>`);
+  surProgression((texte, fraction) => {
+    if (texte) $('travail-texte').textContent = texte;
+    if (fraction != null) {
+      const p = Math.round(fraction * 100);
+      $('barre').style.width = p + '%';
+      $('pourcent').textContent = p + ' %';
+    }
   });
-  barre.value = 1;
-}
 
-// ---------- Conversion ----------
-
-async function convertir(fichier) {
-  try {
-    etat.textContent = 'Lecture du PDF…';
-    barre.style.display = 'block'; barre.value = 0;
-
-    const donnees = new Uint8Array(await fichier.arrayBuffer());
-    const pdf = await pdfjsLib.getDocument({ data: donnees }).promise;
-
-    // Titre : celui enregistré dans le PDF, sinon le nom du fichier
-    const meta = await pdf.getMetadata().catch(() => ({}));
-    const titre = (meta.info && meta.info.Title && meta.info.Title.trim())
-      || fichier.name.replace(/\.pdf$/i, '');
-    const auteur = (meta.info && meta.info.Author && meta.info.Author !== 'Unknown') ? meta.info.Author.trim() : '';
-
-    // Livre « texte » (vrai texte dans le PDF) ou BD scannée (images) ?
-    const livre = await estUnLivre(pdf);
-    const zip = new JSZip();
-    // Le fichier « mimetype » doit être le premier et non compressé
-    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
-    zip.file('META-INF/container.xml',
-`<?xml version="1.0" encoding="UTF-8"?>
-<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
-  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
-</container>`);
-    // Indique à Livres (Apple) que les pages sont à mise en page fixe
-    if (!livre) zip.file('META-INF/com.apple.ibooks.display-options.xml',
-`<?xml version="1.0" encoding="UTF-8"?>
-<display_options><platform name="*"><option name="fixed-layout">true</option></platform></display_options>`);
-
-    const n = pdf.numPages;
-    const manifeste = [], ordre = [];
-    let largeurRef = 0, hauteurRef = 0;
-
-    if (livre) {
-      await livreEnZip(pdf, zip, manifeste, ordre);
-    } else for (let i = 1; i <= n; i++) {
-      etat.textContent = `Page ${i} sur ${n}…`;
-      const page = await pdf.getPage(i);
-      const vue = page.getViewport({ scale: ECHELLE });
-      const toile = document.createElement('canvas');
-      toile.width = Math.round(vue.width);
-      toile.height = Math.round(vue.height);
-      const ctx = toile.getContext('2d');
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, toile.width, toile.height);
-      await page.render({ canvasContext: ctx, viewport: vue }).promise;
-      const image = await new Promise(r => toile.toBlob(r, 'image/jpeg', QUALITE_JPEG));
-      page.cleanup();
-
-      const W = toile.width, H = toile.height;
-      if (i === 1) { largeurRef = W; hauteurRef = H; }
-      const num = String(i).padStart(4, '0');
-      zip.file(`OEBPS/images/page${num}.jpg`, image);
-      zip.file(`OEBPS/page${num}.xhtml`,
-`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=${W}, height=${H}"/>
-<title>Page ${i}</title>
-<style>html,body{margin:0;padding:0;width:${W}px;height:${H}px;overflow:hidden}img{display:block;width:${W}px;height:${H}px}</style>
-</head>
-<body><img src="images/page${num}.jpg" alt="Page ${i}"/></body>
-</html>`);
-      manifeste.push(`<item id="img${num}" href="images/page${num}.jpg" media-type="image/jpeg"${i === 1 ? ' properties="cover-image"' : ''}/>`);
-      manifeste.push(`<item id="p${num}" href="page${num}.xhtml" media-type="application/xhtml+xml"/>`);
-      ordre.push(`<itemref idref="p${num}"/>`);
-      barre.value = i / n;
+  async function lancer(fichier) {
+    if (!fichier) return;
+    if (!/\.pdf$/i.test(fichier.name) && fichier.type !== 'application/pdf') {
+      $('erreur-texte').textContent = 'Ce fichier n\'est pas un PDF.';
+      return montrer('erreur', 1);
     }
-
-    zip.file('OEBPS/nav.xhtml',
-`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
-<head><meta charset="utf-8"/><title>${echapper(titre)}</title></head>
-<body><nav epub:type="toc"><ol><li><a href="${livre ? 'texte0001' : 'page0001'}.xhtml">${echapper(titre)}</a></li></ol></nav></body>
-</html>`);
-
-    const id = 'urn:uuid:' + (crypto.randomUUID ? crypto.randomUUID() : Date.now());
-    const maintenant = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-    zip.file('OEBPS/content.opf',
-`<?xml version="1.0" encoding="UTF-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="fr">
-  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:identifier id="bookid">${id}</dc:identifier>
-    <dc:title>${echapper(titre)}</dc:title>
-    ${auteur ? `<dc:creator>${echapper(auteur)}</dc:creator>` : ''}
-    <dc:language>fr</dc:language>
-    <meta property="dcterms:modified">${maintenant}</meta>
-    ${livre ? '' : `<meta property="rendition:layout">pre-paginated</meta>
-    <meta property="rendition:orientation">auto</meta>
-    <meta property="rendition:spread">auto</meta>`}
-    <meta name="cover" content="${livre ? 'couverture' : 'img0001'}"/>
-  </metadata>
-  <manifest>
-    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
-    ${manifeste.join('\n    ')}
-  </manifest>
-  <spine>
-    ${ordre.join('\n    ')}
-  </spine>
-</package>`);
-
-    etat.textContent = 'Fabrication du fichier EPUB…';
-    const epub = await zip.generateAsync({ type: 'blob', mimeType: 'application/epub+zip', compression: 'DEFLATE' });
-    const nomFichier = titre.replace(/[\\/:*?"<>|]/g, '').trim() + '.epub';
-    const lien = document.createElement('a');
-    lien.href = URL.createObjectURL(epub);
-    lien.download = nomFichier;
-    lien.className = 'telecharger';
-    lien.textContent = `Télécharger « ${nomFichier} » (${(epub.size / 1e6).toFixed(1)} Mo)`;
-    // Dans la version en ligne (page Claude), le téléchargement passe par Claude :
-    // sur iPhone, cela ouvre le menu de partage, d'où l'on choisit « Livres ».
-    if (window.claude && typeof window.claude.use === 'function') {
-      lien.href = '#';
-      lien.addEventListener('click', async e => {
-        e.preventDefault();
-        const dl = await window.claude.use('downloads').catch(() => null);
-        if (!dl) { etat.append('\nLe téléchargement n\'est pas disponible ici.'); return; }
-        try { await dl.save({ filename: nomFichier, data: epub }); }
-        catch (er) { if (er && er.code !== 'declined') etat.append('\nTéléchargement impossible : ' + (er.message || er.code)); }
-      });
+    $('travail-titre').textContent = fichier.name.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ');
+    $('barre').style.width = '0%'; $('pourcent').textContent = '0 %';
+    montrer('travail', 2);
+    try {
+      resultat = await convertir(fichier);
+      if (resultat.couverture) {
+        urlCouv = URL.createObjectURL(resultat.couverture);
+        const img = new Image();
+        img.src = urlCouv; img.alt = 'Couverture';
+        $('visuel').replaceChildren(img);
+      }
+      $('fin-titre').textContent = resultat.titre;
+      const mo = (resultat.epub.size / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+      $('fin-info').textContent = `${resultat.pages} pages · ${resultat.livre ? 'livre texte' : 'BD en images'} · ${mo} Mo`;
+      montrer('fin', 3);
+    } catch (err) {
+      console.error(err);
+      $('erreur-texte').textContent = /password|encrypt/i.test(err.message || '')
+        ? 'Ce PDF est protégé par un mot de passe.'
+        : 'Le PDF n\'a pas pu être lu. (' + (err.message || err) + ')';
+      montrer('erreur', 1);
     }
-    etat.textContent = `Terminé : ${n} pages converties (${livre ? 'livre texte' : 'BD en images'}).\nTitre : ${titre}\n`;
-    etat.appendChild(lien);
-  } catch (err) {
-    console.error(err);
-    etat.textContent = 'Oups, la conversion a échoué : ' + err.message;
   }
+
+  // Enregistrer : dans une page Claude via Claude, sinon téléchargement classique
+  async function enregistrer() {
+    if (!resultat) return;
+    if (window.claude && typeof window.claude.use === 'function') {
+      const dl = await window.claude.use('downloads').catch(() => null);
+      if (dl) {
+        try { await dl.save({ filename: resultat.nomFichier, data: resultat.epub }); }
+        catch (e) { if (e && e.code !== 'declined') alerteDouce('Enregistrement impossible ici.'); }
+        return;
+      }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(resultat.epub);
+    a.download = resultat.nomFichier;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+
+  // Ajouter à Livres : le menu de partage de l'iPhone propose « Livres »
+  async function ajouter() {
+    if (!resultat) return;
+    const f = new File([resultat.epub], resultat.nomFichier, { type: 'application/epub+zip' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      try { await navigator.share({ files: [f], title: resultat.titre }); return; }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    enregistrer();
+  }
+
+  function alerteDouce(t) { $('fin-info').textContent = t; }
+
+  $('fichier').addEventListener('change', e => lancer(e.target.files[0]));
+  $('ajouter').addEventListener('click', ajouter);
+  $('telecharger').addEventListener('click', enregistrer);
+  $('encore').addEventListener('click', accueil);
+  $('reessayer').addEventListener('click', accueil);
+
+  const carte = $('carte');
+  carte.addEventListener('dragover', e => { e.preventDefault(); carte.classList.add('survol'); });
+  carte.addEventListener('dragleave', () => carte.classList.remove('survol'));
+  carte.addEventListener('drop', e => {
+    e.preventDefault(); carte.classList.remove('survol');
+    if ($('vue-travail').hidden) lancer(e.dataTransfer.files[0]);
+  });
 }
 </script>
 </body>
