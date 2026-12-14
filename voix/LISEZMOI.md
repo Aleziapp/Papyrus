@@ -2,8 +2,8 @@
 
 Tout tourne dans le navigateur, rien n'est envoyé sur internet.
 
-- `fr-siwis-low.onnx` / `.onnx.json` : voix française Piper « siwis » (qualité basse, 16 kHz),
-  publiée par rhasspy/piper (version v0.0.2). Données SIWIS sous licence CC-BY 4.0.
+- `fr-gilles-low.onnx` / `.onnx.json` : voix française d'homme Piper « gilles » (qualité basse, 16 kHz),
+  publiée par rhasspy/piper (version v0.0.2). Licence CC0.
 - `phonemiseur.js`, `piper_phonemize.wasm`, `piper_phonemize.data` : transforme le texte en sons
   (piper-tts-web 1.1.2, MIT ; espeak-ng et piper-phonemize, GPL-3.0).
 - `ort.wasm.min.js`, `ort-wasm-simd.wasm` : moteur ONNX Runtime Web 1.17.3 (MIT).

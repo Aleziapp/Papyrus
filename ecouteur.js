@@ -383,7 +383,7 @@ const Ecouteur = (() => {
     const v = el('div', 'ec-voile'), f = el('div', 'ec-fen');
     const ch = E.livre.chapitres, cEnCours = E.livre.phrases[E.idx].c;
     f.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Télécharger en audio</b><button class="ec-b x" type="button">✕</button></div>
-<p class="info">Une voix française gratuite lit le livre et en fait un fichier MP3, directement sur votre appareil : rien n'est envoyé sur internet. La première fois, Papyrus charge la voix (environ 58 Mo).</p>
+<p class="info">Une voix française gratuite lit le livre et en fait un fichier MP3, directement sur votre appareil : rien n'est envoyé sur internet. La première fois, Papyrus charge la voix (environ 95 Mo).</p>
 <div class="liens"><button type="button" class="tout">Tout cocher</button><span style="color:#c3cbe0">·</span><button type="button" class="rien">Tout décocher</button></div>
 <div class="liste"></div>
 <p class="info resume" style="margin-top:10px"></p>

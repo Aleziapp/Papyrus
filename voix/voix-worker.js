@@ -16,7 +16,7 @@ let arret = false;
 let maxId = 0;
 
 // Les gros fichiers sont publiés en texte base64 découpé en morceaux (voir preparer-publication.sh).
-const MORCEAUX = { 'fr-siwis-low.onnx': 2, 'piper_phonemize.data': 2 };
+const MORCEAUX = { 'fr-gilles-low.onnx': 4, 'piper_phonemize.data': 2 };
 async function charger(base, nom) {
   const parts = [];
   for (let k = 0; k < MORCEAUX[nom]; k++) {
@@ -36,8 +36,8 @@ async function initialiser(base) {
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.proxy = false;
   const [modele, json, donnees] = await Promise.all([
-    charger(base, 'fr-siwis-low.onnx'),
-    fetch(base + 'fr-siwis-low.onnx.json').then(r => r.json()),
+    charger(base, 'fr-gilles-low.onnx'),
+    fetch(base + 'fr-gilles-low.onnx.json').then(r => r.json()),
     charger(base, 'piper_phonemize.data'),
   ]);
   config = json;
