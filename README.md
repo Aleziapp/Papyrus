@@ -24,8 +24,10 @@ Tout se passe sur votre ordinateur : le PDF n'est envoyé nulle part.
 - Livres texte, étape 2 : chapitres et table des matières (à venir).
 - Couverture : première page du PDF déclarée comme couverture (fait).
 - Lecteur intégré : étagère « Reprendre la lecture », page mémorisée, temps restant, réglages taille/police/fond (fait).
-- Sur ordinateur : livre ouvert sur deux pages, clic gauche / clic droit ou flèches pour tourner, passage automatique en 1 page quand le texte est grand, choix 1 page / 2 pages / défilement, liste des chapitres.
+- Sur ordinateur : livre ouvert sur deux pages, clic gauche / clic droit ou flèches pour tourner, choix 1 page / 2 pages (gardé même avec un grand texte), page qui se tourne comme un vrai livre avec bruit de papier (qu'on peut couper dans Aa), liste des chapitres.
 - Livres texte, étape 3 : finitions, notes de bas de page (à venir).
 
 Bibliothèques incluses dans `lib/` : [pdf.js](https://github.com/mozilla/pdf.js) (Apache 2.0) et [JSZip](https://github.com/Stuk/jszip) (MIT).
 - Modifier un PDF (onglet « Modifier ») : corriger un paragraphe existant (l'ancien texte est retiré du PDF), ajouter du texte, une image, une signature, effacer une zone, surligner, puis enregistrer le PDF ou le convertir en livre. Utilise pdf-lib (lib/pdf-lib.min.js, licence MIT).
+- Écouter un livre (onglet « Écouter ») : lecture à voix haute avec la voix de l'appareil, phrase surlignée, vitesse, choix de la voix, chapitres, minuterie, reprise là où on s'est arrêté. L'écran reste allumé pendant l'écoute.
+- Fichier audio : bouton « ⬇ Fichier audio » dans le lecteur, une voix française gratuite fabrique un MP3 sur l'appareil (voir voix/LISEZMOI.md).
