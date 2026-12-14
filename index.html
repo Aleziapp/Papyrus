@@ -75,6 +75,22 @@ h2{font-size:22px;font-weight:900;margin:0 0 14px;text-align:center}
 footer{text-align:center;color:var(--doux);font-size:13.5px;padding:26px 20px 34px}
 footer .nom{font-size:16px}
 .btn:focus-visible,.sec:focus-visible,.lien:focus-visible{outline:3px solid #7ea0f5;outline-offset:3px}
+.retour{margin-left:auto;min-height:44px;border:0;background:none;color:var(--bleu);font:600 15px Inter,system-ui,sans-serif;cursor:pointer}
+.pastille.bleue{background:var(--bleu2);color:var(--bleu)}
+.etagere{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 14px}
+.livre{position:relative;text-align:left;border:0;background:none;padding:0;color:inherit;font:inherit;cursor:pointer}
+.livre .c{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:3px 8px 8px 3px;box-shadow:-4px 0 0 rgba(0,0,0,.1) inset,0 8px 18px rgba(28,42,78,.22);display:grid;place-items:center;
+  background:linear-gradient(160deg,var(--bleu2),#fff);font:900 13px Nunito,sans-serif;color:var(--bleu);text-align:center;padding:8px;overflow:hidden}
+.livre:nth-child(3n+2) .c:not(img){background:linear-gradient(160deg,var(--rouge2),#fff);color:var(--rouge)}
+.livre b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;line-height:1.25;margin-top:8px}
+.livre .prog{height:5px;border-radius:9px;background:var(--gris2);margin-top:6px;overflow:hidden}.livre .prog i{display:block;height:100%;background:var(--rouge)}
+.livre .pc{font-size:12px;color:var(--doux)}
+.retirer{position:absolute;top:-8px;right:-8px;width:30px;height:30px;border-radius:50%;border:0;background:#fff;color:var(--doux);box-shadow:0 2px 8px rgba(28,42,78,.2);font-size:14px;cursor:pointer}
+.vide-etagere{background:var(--blanc);border-radius:18px;padding:16px;color:var(--doux);font-size:14.5px;text-align:center}
+.astuce{display:flex;gap:12px;align-items:flex-start;background:var(--blanc);border-radius:18px;padding:14px 16px;font-size:14px;color:var(--doux);text-align:left}
+.astuce b{color:var(--marine)}
+.astuce i{flex:none;width:36px;height:36px;border-radius:11px;background:var(--rouge2);color:var(--rouge);display:grid;place-items:center;font:800 16px Nunito,sans-serif;font-style:normal}
+section h2.gauche{text-align:left}
 [hidden]{display:none!important}
 @media (hover:none){.indice{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -99,7 +115,7 @@ footer .nom{font-size:16px}
   </symbol>
 </defs></svg>
 
-<header><div class="cadre"><svg width="36" height="36" aria-hidden="true"><use href="#logo"/></svg><span class="nom">Papyrus</span></div></header>
+<header><div class="cadre"><svg width="36" height="36" aria-hidden="true"><use href="#logo"/></svg><span class="nom">Papyrus</span><button class="retour" id="retour" type="button" hidden>‹ Convertir</button></div></header>
 
 <main class="cadre" aria-live="polite">
   <!-- Accueil -->
@@ -115,8 +131,7 @@ footer .nom{font-size:16px}
         <small>Roman, livre pratique ou bande dessinée<span class="indice"> · ou glissez-le ici</span></small>
       </div>
       <div class="garanties"><span>Gratuit</span><span>Rien à installer</span><span>100 % privé</span></div>
-      <label class="lien" for="epub">J'ai déjà un EPUB : le lire ici</label>
-      <input type="file" id="epub" accept="application/epub+zip,.epub" hidden>
+      <button class="lien" id="vers-biblio" type="button">J'ai déjà un EPUB : le lire ici</button>
     </div>
 
     <section>
@@ -136,6 +151,28 @@ footer .nom{font-size:16px}
         <div class="atout"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a2.5 2.5 0 0 0-2.5-2.5H3zM21 5h-6a3 3 0 0 0-3 3v12a2.5 2.5 0 0 1 2.5-2.5H21z"/></svg></i><b>Pages qui se tournent</b><span>Comme un vrai livre</span></div>
         <div class="atout"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></i><b>Reste chez vous</b><span>Votre fichier n'est envoyé nulle part</span></div>
       </div>
+    </section>
+  </div>
+
+  <!-- Lire un EPUB : bibliothèque -->
+  <div id="vue-bibliotheque" hidden>
+    <div class="hero">
+      <span class="pastille bleue">Lecteur intégré</span>
+      <h1>Lisez vos <em>EPUB</em> ici</h1>
+      <p>Ouvrez un livre déjà prêt et reprenez votre lecture où vous l'aviez laissée.</p>
+      <div class="depot">
+        <label class="btn" for="epub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a2.5 2.5 0 0 0-2.5-2.5H3zM21 5h-6a3 3 0 0 0-3 3v12a2.5 2.5 0 0 1 2.5-2.5H21z"/></svg>Ouvrir un EPUB</label>
+        <input type="file" id="epub" accept="application/epub+zip,.epub" hidden>
+        <small>Depuis Fichiers, iCloud ou vos téléchargements</small>
+      </div>
+    </div>
+    <section id="bloc-etagere">
+      <h2 class="gauche">Reprendre la lecture</h2>
+      <div class="etagere" id="etagere"></div>
+      <p class="vide-etagere" id="etagere-vide" hidden>Vos livres apparaîtront ici dès que vous en aurez ouvert un.</p>
+    </section>
+    <section>
+      <div class="astuce"><i>i</i><div><b>Vos livres restent sur cet appareil.</b> Rien n'est envoyé sur Internet.</div></div>
     </section>
   </div>
 
@@ -188,15 +225,18 @@ footer .nom{font-size:16px}
 <script src="lib/pdf.worker.min.js"></script>
 <script src="lib/jszip.min.js"></script>
 <script src="convertisseur.js"></script>
+<script src="bibliotheque.js"></script>
 <script src="lecteur.js"></script>
 <script>
 {
   const $ = id => document.getElementById(id);
-  const vues = ['accueil', 'travail', 'fin', 'erreur'];
+  const vues = ['accueil', 'bibliotheque', 'travail', 'fin', 'erreur'];
   let resultat = null, urlCouv = null, etapeActuelle = 0, derniereLigne = '';
 
   function montrer(vue) {
     vues.forEach(v => $('vue-' + v).hidden = v !== vue);
+    $('retour').hidden = vue !== 'bibliotheque';
+    if (vue === 'bibliotheque') etagere();
     window.scrollTo(0, 0);
   }
 
@@ -295,11 +335,62 @@ footer .nom{font-size:16px}
     enregistrer();
   }
 
+  // ---------- Bibliothèque et lecture ----------
+  const urlsEtagere = [];
+  async function etagere() {
+    urlsEtagere.splice(0).forEach(u => URL.revokeObjectURL(u));
+    const livres = await Bibliotheque.lister();
+    $('bloc-etagere').hidden = livres === null;   // navigateur sans stockage : pas d'étagère
+    if (!livres) return;
+    $('etagere-vide').hidden = livres.length > 0;
+    $('etagere').replaceChildren(...livres.map(f => {
+      const b = document.createElement('div');
+      b.className = 'livre'; b.setAttribute('role', 'button'); b.tabIndex = 0;
+      b.setAttribute('aria-label', `Reprendre ${f.titre}, ${f.pourcent || 0} %`);
+      let c;
+      if (f.couverture) {
+        c = new Image(); const u = URL.createObjectURL(f.couverture); urlsEtagere.push(u);
+        c.src = u; c.alt = '';
+      } else { c = document.createElement('div'); c.textContent = f.titre; }
+      c.classList.add('c');
+      const t = document.createElement('b'); t.textContent = f.titre;
+      const prog = document.createElement('div'); prog.className = 'prog';
+      const barre = document.createElement('i'); barre.style.width = (f.pourcent || 0) + '%'; prog.append(barre);
+      const pc = document.createElement('span'); pc.className = 'pc';
+      pc.textContent = f.pourcent >= 99 ? 'Terminé' : (f.pourcent || 0) + ' %';
+      const x = document.createElement('button'); x.className = 'retirer'; x.type = 'button'; x.textContent = '✕';
+      x.setAttribute('aria-label', 'Retirer ' + f.titre + ' de l\'étagère');
+      x.addEventListener('click', async e => { e.stopPropagation(); await Bibliotheque.retirer(f.id); etagere(); });
+      b.append(c, t, prog, pc, x);
+      const ouvrirFiche = () => Lecteur.ouvrir(f.epub, optionsLecture(f));
+      b.addEventListener('click', ouvrirFiche);
+      b.addEventListener('keydown', e => { if (e.key === 'Enter') ouvrirFiche(); });
+      return b;
+    }));
+  }
+
+  function optionsLecture(fiche) {
+    return {
+      depart: fiche.position,
+      quandPosition: (pos, pourcent) => { fiche.position = pos; fiche.pourcent = pourcent; Bibliotheque.memoriser(fiche.id, pos, pourcent); },
+      quandFermeture: () => { if (!$('vue-bibliotheque').hidden) etagere(); }
+    };
+  }
+
+  async function lireFichier(epub, nom, versBiblio) {
+    let fiche;
+    try { fiche = await Bibliotheque.ajouter(epub, nom); } catch (e) { console.error(e); }
+    if (versBiblio) montrer('bibliotheque');
+    Lecteur.ouvrir(epub, fiche ? optionsLecture(fiche) : {});
+  }
+
   $('fichier').addEventListener('change', e => lancer(e.target.files[0]));
   $('ajouter').addEventListener('click', ajouter);
   $('telecharger').addEventListener('click', enregistrer);
-  $('lire').addEventListener('click', () => resultat && Lecteur.ouvrir(resultat.epub));
-  $('epub').addEventListener('change', e => { if (e.target.files[0]) Lecteur.ouvrir(e.target.files[0]); e.target.value = ''; });
+  $('lire').addEventListener('click', () => resultat && lireFichier(resultat.epub, resultat.nomFichier, false));
+  $('epub').addEventListener('change', e => { if (e.target.files[0]) lireFichier(e.target.files[0], e.target.files[0].name, true); e.target.value = ''; });
+  $('vers-biblio').addEventListener('click', () => montrer('bibliotheque'));
+  $('retour').addEventListener('click', accueil);
   $('encore').addEventListener('click', accueil);
   $('reessayer').addEventListener('click', accueil);
 
