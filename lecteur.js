@@ -12,7 +12,7 @@ const Lecteur = (() => {
 .lx-bas{padding-bottom:max(10px,env(safe-area-inset-bottom));justify-content:center;font-size:13px;color:var(--lx-doux);font-variant-numeric:tabular-nums}
 .lx-titre{flex:1;text-align:center;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lx-btn{min-width:44px;min-height:44px;border:0;border-radius:12px;background:transparent;color:var(--lx-encre);font:600 17px system-ui,sans-serif;cursor:pointer}
-.lx-btn:focus-visible{outline:3px solid #7aa2ff}
+.lx-btn:focus-visible{outline:3px solid #7ea0f5}
 .lx.calme .lx-haut,.lx.calme .lx-bas{opacity:0;pointer-events:none}
 .lx-cadre{flex:1;position:relative;overflow:hidden;margin:0 22px}
 .lx-flux{position:absolute;top:0;left:0;will-change:transform;transition:transform .28s ease}
@@ -28,7 +28,7 @@ const Lecteur = (() => {
   background:var(--lx-fond);border:1px solid var(--lx-trait);border-radius:18px;padding:14px;box-shadow:0 14px 40px rgba(0,0,0,.25);z-index:2}
 .lx-ligne{display:flex;gap:8px;margin:6px 0}
 .lx-ligne .lx-btn{flex:1;border:1px solid var(--lx-trait)}
-.lx-ligne .lx-btn[aria-pressed=true]{border:2px solid #ff6a3d}
+.lx-ligne .lx-btn[aria-pressed=true]{border:2px solid #2457d6}
 .lx-pastille{width:44px;height:44px;border-radius:50%;flex:none!important}
 .lx-msg{margin:auto;padding:20px;text-align:center;color:var(--lx-doux)}
 @media (prefers-reduced-motion:reduce){.lx-flux{transition:none}}`;
