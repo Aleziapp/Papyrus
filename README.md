@@ -24,7 +24,7 @@ Tout se passe sur votre ordinateur : le PDF n'est envoyé nulle part.
 - Livres texte, étape 2 : chapitres et table des matières (à venir).
 - Couverture : première page du PDF déclarée comme couverture (fait).
 - Lecteur intégré : étagère « Reprendre la lecture », page mémorisée, temps restant, réglages taille/police/fond (fait).
-- Sur ordinateur : livre ouvert sur deux pages, clic gauche / clic droit ou flèches pour tourner, passage automatique en 1 page quand le texte est grand, choix 1 page / 2 pages / défilement, liste des chapitres.
+- Sur ordinateur : livre ouvert sur deux pages, clic gauche / clic droit ou flèches pour tourner, choix 1 page / 2 pages (gardé même avec un grand texte), page qui se tourne comme un vrai livre avec bruit de papier (qu'on peut couper dans Aa), liste des chapitres.
 - Livres texte, étape 3 : finitions, notes de bas de page (à venir).
 
 Bibliothèques incluses dans `lib/` : [pdf.js](https://github.com/mozilla/pdf.js) (Apache 2.0) et [JSZip](https://github.com/Stuk/jszip) (MIT).
