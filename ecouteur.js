@@ -36,6 +36,20 @@ const Ecouteur = (() => {
 .ec-fen .ch.on{background:#e8efff;color:#2457d6}
 .ec-toast{position:absolute;left:50%;bottom:200px;transform:translateX(-50%);background:#1c2a4e;color:#fff;padding:10px 16px;border-radius:14px;font-size:14px;max-width:88%;text-align:center;z-index:9;opacity:0;transition:opacity .25s;pointer-events:none}
 .ec-toast.vu{opacity:1}
+.ec-fen .ligne{display:flex;align-items:center;gap:10px;background:#f3f5f9;border-radius:12px;padding:10px 12px;margin:6px 0;font-size:15px;cursor:pointer}
+.ec-fen .ligne input{width:20px;height:20px;accent-color:#2457d6;flex:none}
+.ec-fen .ligne span{flex:1;min-width:0;font-weight:600}
+.ec-fen .ligne small{color:#5d6a85;font-size:12px;white-space:nowrap}
+.ec-fen .info{font-size:14px;color:#5d6a85;line-height:1.5;margin:4px 0 10px}
+.ec-fen .liens{display:flex;gap:8px;margin:4px 0}
+.ec-fen .liens button{border:0;background:none;color:#2457d6;font-weight:700;font-size:14px;cursor:pointer;padding:4px 0}
+.ec-fen .grand{display:block;width:100%;border:0;border-radius:14px;padding:14px;font-size:16px;font-weight:800;background:#2457d6;color:#fff;cursor:pointer;margin-top:12px}
+.ec-fen .grand:disabled{background:#b9c6e6}
+.ec-fen .grand.doux{background:#f3f5f9;color:#1c2a4e}
+.ec-fen .prog{height:10px;border-radius:9px;background:#e3e8f0;overflow:hidden;margin:14px 0 8px}
+.ec-fen .prog i{display:block;height:100%;width:0;background:#2457d6;transition:width .3s}
+.ec-fen .etat{display:flex;justify-content:space-between;font-size:13px;color:#5d6a85;font-weight:600}
+.ec-fen .pret{text-align:center;font-size:44px;margin:6px 0}
 .ec-vide{max-width:520px;margin:40px auto;text-align:center;background:#fff;border-radius:18px;padding:24px;font-size:15px;color:#5d6a85}
 `;
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -139,7 +153,7 @@ const Ecouteur = (() => {
  <div class="ec-barre" role="slider" aria-label="Avancement"><i></i></div>
  <div class="ec-temps"><span class="pos"></span><span class="reste"></span></div>
  <div class="ec-cmd"><button class="ec-saut prec" type="button" aria-label="Phrase précédente">⏮</button><button class="ec-rond play" type="button" aria-label="Lecture">▶</button><button class="ec-saut suiv" type="button" aria-label="Phrase suivante">⏭</button></div>
- <div class="ec-regl"><button class="vit" type="button"></button><select class="voix" aria-label="Voix"></select><button class="minu" type="button">⏾ Minuterie</button></div>
+ <div class="ec-regl"><button class="vit" type="button"></button><select class="voix" aria-label="Voix"></select><button class="minu" type="button">⏾ Minuterie</button><button class="mp3" type="button">⬇ Fichier audio</button></div>
 </div></div>
 <div class="ec-toast"></div>`;
     document.body.appendChild(r);
@@ -158,6 +172,7 @@ const Ecouteur = (() => {
     q('.vit').onclick = () => { E.vitesse = VITESSES[(VITESSES.indexOf(E.vitesse) + 1) % VITESSES.length]; garderReglages(); majReglages(); if (E.lecture) relancer(); else majEtat(); };
     q('.voix').onchange = e => { E.voix = E.voixListe[e.target.value] || null; E.nomVoix = E.voix && E.voix.name; garderReglages(); if (E.lecture) relancer(); };
     q('.minu').onclick = menuMinuterie;
+    q('.mp3').onclick = menuAudio;
     const barre = q('.ec-barre');
     barre.onpointerdown = e => {
       const viser = ev => { const b = barre.getBoundingClientRect(); const f = Math.min(1, Math.max(0, (ev.clientX - b.left) / b.width)); aller(positionDe(f), true); };
@@ -297,7 +312,7 @@ const Ecouteur = (() => {
     if (!E) return;
     E.lecture = false; E.jeton++;
     if (window.speechSynthesis) speechSynthesis.cancel();
-    lacherEcran();
+    if (!E.mp3) lacherEcran();
     afficher(false); memoriser();
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
   }
@@ -356,8 +371,97 @@ const Ecouteur = (() => {
     b.textContent = E.minuterie ? '⏾ ' + new Date(E.minuterie).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : E.finChapitre ? '⏾ Fin du chapitre' : '⏾ Minuterie';
   }
 
+  // ---------- Fichier audio (MP3) fabriqué sur l'appareil ----------
+  const duree = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? h + ' h ' + String(m).padStart(2, '0') : Math.max(1, m) + ' min'; };
+  function lettresDu(c) {
+    const P = E.livre.phrases, ch = E.livre.chapitres, fin = c + 1 < ch.length ? ch[c + 1].debut : P.length;
+    let n = 0; for (let k = ch[c].debut; k < fin; k++) n += P[k].t.length; return n;
+  }
+  function menuAudio() {
+    if (E.lecture) pause();
+    if (E.mp3) return E.racine.appendChild(E.mp3.voile);
+    const v = el('div', 'ec-voile'), f = el('div', 'ec-fen');
+    const ch = E.livre.chapitres, cEnCours = E.livre.phrases[E.idx].c;
+    f.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Télécharger en audio</b><button class="ec-b x" type="button">✕</button></div>
+<p class="info">Une voix française gratuite lit le livre et en fait un fichier MP3, directement sur votre appareil : rien n'est envoyé sur internet. La première fois, Papyrus charge la voix (environ 58 Mo).</p>
+<div class="liens"><button type="button" class="tout">Tout cocher</button><span style="color:#c3cbe0">·</span><button type="button" class="rien">Tout décocher</button></div>
+<div class="liste"></div>
+<p class="info resume" style="margin-top:10px"></p>
+<button class="grand go" type="button">Fabriquer le MP3</button>`;
+    const liste = f.querySelector('.liste');
+    ch.forEach((c, i) => {
+      const l = el('label', 'ligne');
+      l.innerHTML = `<input type="checkbox"${i === cEnCours ? ' checked' : ''}><span>${echap(c.titre)}</span><small>≈ ${duree(lettresDu(i) / SIGNES_PAR_SECONDE)}</small>`;
+      liste.appendChild(l);
+    });
+    const cases = [...liste.querySelectorAll('input')];
+    const choisis = () => cases.map((x, i) => x.checked ? i : -1).filter(i => i >= 0);
+    const resume = () => {
+      const c = choisis(), s = c.reduce((n, i) => n + lettresDu(i), 0) / SIGNES_PAR_SECONDE;
+      f.querySelector('.resume').innerHTML = c.length ? `${c.length} chapitre${c.length > 1 ? 's' : ''} · environ <b>${duree(s)}</b> d'écoute. Fabrication : compter à peu près ${duree(s / 5)} sur un téléphone récent, écran allumé.` : 'Cochez au moins un chapitre.';
+      f.querySelector('.go').disabled = !c.length;
+    };
+    cases.forEach(x => x.onchange = resume);
+    f.querySelector('.tout').onclick = () => { cases.forEach(x => x.checked = true); resume(); };
+    f.querySelector('.rien').onclick = () => { cases.forEach(x => x.checked = false); resume(); };
+    f.querySelector('.x').onclick = () => v.remove();
+    v.onclick = e => { if (e.target === v && !E.mp3) v.remove(); };
+    f.querySelector('.go').onclick = () => fabriquerMp3(v, f, choisis());
+    resume();
+    v.appendChild(f); E.racine.appendChild(v);
+  }
+  function fabriquerMp3(v, f, choix) {
+    const P = E.livre.phrases, ch = E.livre.chapitres;
+    const chapitres = choix.map(c => {
+      const fin = c + 1 < ch.length ? ch[c + 1].debut : P.length;
+      const phrases = []; for (let k = ch[c].debut; k < fin; k++) if (/[\p{L}\p{N}]/u.test(P[k].t)) phrases.push(P[k].t);
+      return { titre: ch[c].titre, phrases };
+    });
+    f.innerHTML = `<b style="font-size:18px">Fabrication du fichier audio</b>
+<p class="info etape">Chargement de la voix…</p>
+<div class="prog"><i></i></div><div class="etat"><span class="pc">0 %</span><span class="rest"></span></div>
+<p class="info" style="margin-top:12px">Gardez Papyrus ouvert et l'écran allumé. Vous pouvez fermer cette fenêtre : la fabrication continue, et le bouton « ⬇ Fichier audio » la rouvre.</p>
+<button class="grand doux cacher" type="button">Fermer la fenêtre</button><button class="grand doux stop" type="button" style="color:#c62f34">Arrêter</button>`;
+    const w = new Worker(new URL('voix/voix-worker.js', location.href));
+    E.mp3 = { voile: v, w };
+    garderEcranAllume();
+    const q = s => f.querySelector(s);
+    const finir = () => { w.terminate(); if (E) { E.mp3 = null; if (!E.lecture) lacherEcran(); } };
+    q('.cacher').onclick = () => v.remove();
+    q('.stop').onclick = () => { finir(); v.remove(); toast('Fabrication arrêtée'); };
+    w.onmessage = ({ data }) => {
+      if (!E) return w.terminate();
+      if (data.type === 'progression') {
+        const pc = data.fait / data.total;
+        q('.prog i').style.width = (pc * 100).toFixed(1) + '%';
+        q('.pc').textContent = Math.floor(pc * 100) + ' %';
+        q('.etape').textContent = `${chapitres[data.chapitre].titre} (${data.chapitre + 1} sur ${chapitres.length})`;
+        if (data.fait >= 3) q('.rest').textContent = 'encore ≈ ' + duree(data.ecoule / pc * (1 - pc));
+      } else if (data.type === 'termine') {
+        finir();
+        const blob = new Blob(data.morceaux, { type: 'audio/mpeg' });
+        const nomFichier = (E.livre.titre || 'livre').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80)
+          + (choix.length === 1 && ch.length > 1 ? ' - ' + ch[choix[0]].titre.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 40) : '') + '.mp3';
+        f.innerHTML = `<div class="pret">🎧</div><b style="font-size:18px;display:block;text-align:center">Votre livre audio est prêt</b>
+<p class="info" style="text-align:center">${duree(data.secondes)} d'écoute · ${(blob.size / 1048576).toFixed(1).replace('.', ',')} Mo</p>
+<button class="grand enr" type="button">Enregistrer le MP3</button><button class="grand doux x" type="button">Fermer</button>`;
+        f.querySelector('.enr').onclick = () => E.options.enregistrer ? E.options.enregistrer(blob, nomFichier) : (() => { const a = el('a'); a.href = URL.createObjectURL(blob); a.download = nomFichier; a.click(); })();
+        f.querySelector('.x').onclick = () => v.remove();
+        if (!v.isConnected) { E.racine.appendChild(v); }
+      } else if (data.type === 'erreur') {
+        finir();
+        f.innerHTML = `<b style="font-size:18px">La fabrication n'a pas abouti</b><p class="info">${echap(data.message)}</p><p class="info">Vérifiez votre connexion pour le premier chargement de la voix, puis réessayez.</p><button class="grand doux x" type="button">Fermer</button>`;
+        f.querySelector('.x').onclick = () => v.remove();
+        if (!v.isConnected) E.racine.appendChild(v);
+      }
+    };
+    w.onerror = e => w.onmessage({ data: { type: 'erreur', message: e.message || 'erreur inconnue' } });
+    w.postMessage({ type: 'fabriquer', base: new URL('voix/', location.href).href, vitesse: 1, chapitres });
+  }
+
   function fermer() {
     if (!E) return;
+    if (E.mp3) { E.mp3.w.terminate(); E.mp3 = null; }
     arreter();
     document.removeEventListener('keydown', E.clavier);
     document.removeEventListener('visibilitychange', E.visibilite);

@@ -471,6 +471,7 @@ section h2.gauche{text-align:left}
     return Ecouteur.ouvrir(fiche.epub, {
       depart: fiche.ecoute ? fiche.ecoute.phrase : 0,
       couverture: fiche.couverture,
+      enregistrer: (blob, nom) => enregistrerFichier(blob, nom),
       quandPosition: (phrase, pourcent) => { fiche.ecoute = { phrase, pourcent }; ecriture = Bibliotheque.memoriserEcoute(fiche.id, phrase, pourcent); },
       quandFermeture: () => ecriture.then(() => { if (!$('vue-ecouter').hidden) etagere('ecoute'); })
     }).catch(err => { console.error(err); $('erreur-texte').textContent = 'Ce livre n\'a pas pu être ouvert pour l\'écoute. (' + (err.message || err) + ')'; montrer('erreur'); });
