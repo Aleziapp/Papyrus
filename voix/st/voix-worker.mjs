@@ -6,11 +6,10 @@ import { createOfflineTts } from './sherpa-api.js';
 import { Mp3Encoder } from './lamejs.mjs';
 
 const VOIX = 4;              // F5 : voix de femme grave et posée (choisie par Zineb)
-const VITESSE = 0.85;        // lecture plus lente, façon livre audio
-const ETAPES = 8;           // qualité du calcul (plus = plus beau, plus lent)
-const PAUSE_PHRASE = 0.45;   // silence entre deux phrases, en secondes
-const PAUSE_PARAGRAPHE = 1.05;
-const PAUSE_CHAPITRE = 2.0;
+const VITESSE = 1.2;         // lecture vive et fluide, comme on parle (choix de Zineb)
+const ETAPES = 8;            // qualité du calcul (plus = plus beau, plus lent)
+const PAUSE_PARAGRAPHE = 0.5; // silence entre deux paragraphes, en secondes
+const PAUSE_CHAPITRE = 1.5;
 const DEBIT_KBPS = 48;
 
 // Fichiers du modèle, publiés en morceaux base64 (voir preparer-publication.sh)
@@ -55,7 +54,7 @@ async function initialiser(base) {
         ttsJson: at('tts.json'), unicodeIndexer: at('unicode_indexer.bin'), voiceStyle: at('voice.bin'),
       },
     },
-    ruleFsts: '', ruleFars: '', maxNumSentences: 1,
+    ruleFsts: '', ruleFars: '', maxNumSentences: 3,
   });
   // Le moteur a tout lu : on libère les copies pour épargner la mémoire du téléphone.
   for (const nom of Object.keys(FICHIERS)) { try { Module.FS.unlink(at(nom)); } catch (e) { } }
@@ -88,18 +87,24 @@ async function fabriquer({ chapitres }) {
   const debut = Date.now();
   for (let c = 0; c < chapitres.length; c++) {
     if (c > 0) { silence(PAUSE_CHAPITRE); secondes += PAUSE_CHAPITRE; }
+    // Lecture par paragraphe entier : les phrases s'enchaînent naturellement.
+    const paragraphes = [];
+    let cours = [];
     for (const ph of chapitres[c].phrases) {
+      cours.push(typeof ph === 'string' ? ph : ph.t);
+      if (typeof ph === 'string' || ph.finParagraphe) { paragraphes.push(cours); cours = []; }
+    }
+    if (cours.length) paragraphes.push(cours);
+    for (const para of paragraphes) {
       if (arret) return null;
-      const texte = typeof ph === 'string' ? ph : ph.t;
-      const audio = tts.generateWithConfig(texte, { sid: VOIX, speed: VITESSE, numSteps: ETAPES, extra: { lang: 'fr' } });
+      const audio = tts.generateWithConfig(para.join(' '), { sid: VOIX, speed: VITESSE, numSteps: ETAPES, extra: { lang: 'fr' } });
       const pcm16 = versEntiers(audio.samples);
       encoder(pcm16);
-      const pause = ph.finParagraphe ? PAUSE_PARAGRAPHE : PAUSE_PHRASE;
-      silence(pause);
-      secondes += pcm16.length / taux + pause;
-      fait++;
+      silence(PAUSE_PARAGRAPHE);
+      secondes += pcm16.length / taux + PAUSE_PARAGRAPHE;
+      fait += para.length;
       postMessage({ type: 'progression', fait, total, chapitre: c, secondes, ecoule: (Date.now() - debut) / 1000 });
-      if (fait % 4 === 0) await new Promise(r => setTimeout(r, 0)); // laisse passer « Arrêter »
+      await new Promise(r => setTimeout(r, 0)); // laisse passer « Arrêter »
     }
   }
   const fin = enc.flush();

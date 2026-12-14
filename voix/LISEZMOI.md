@@ -15,7 +15,7 @@ avec `importScripts` (classe exposée en `self.PhonemiseurPiper`).
 
 ## Voix utilisée depuis le 14/12/2026 : Supertonic 3, voix « F5 » (dossier `st/`)
 
-- `st/voix-worker.mjs` : fabrique le MP3 (voix n° 4 = F5, vitesse 0,85, pauses de livre audio).
+- `st/voix-worker.mjs` : fabrique le MP3 (voix n° 4 = F5, vitesse 1,2, lue par paragraphe).
 - `st/sherpa-runtime.js`, `st/sherpa-api.js` : moteur sherpa-onnx en WebAssembly (Apache-2.0), repris de @3sln/donki-lle 0.2.2.
 - `st/lamejs.mjs` : encodeur MP3 (LGPL-3.0).
 - Modèle Supertonic 3 (Supertone, MIT) : non versionné ici (145 Mo). Le recréer depuis les paquets npm

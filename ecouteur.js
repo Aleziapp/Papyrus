@@ -54,7 +54,7 @@ const Ecouteur = (() => {
 `;
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   const echap = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const FABRICATION = 0.6;          // vitesse de fabrication du MP3 par rapport à l'écoute (mesurée)
+  const FABRICATION = 0.8;          // vitesse de fabrication du MP3 par rapport à l'écoute (mesurée)
   const VITESSES = [0.75, 1, 1.25, 1.5, 1.75, 2];
   const SIGNES_PAR_SECONDE = 15;   // vitesse de lecture moyenne d'une voix, pour estimer le temps restant
   let E = null;
