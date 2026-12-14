@@ -1,8 +1,8 @@
 // Lecteur EPUB Papyrus : ouvre un fichier .epub (livre ou BD) en plein écran.
 // Téléphone : une page à la fois, glissement ou boutons pour tourner.
-// Ordinateur : livre ouvert sur deux pages (ou une page, ou défilement), clic gauche = page précédente,
-// clic droit = page suivante, flèches du clavier. Si le texte devient trop grand pour deux pages, on passe
-// tout seul en une page.
+// Ordinateur : livre ouvert sur une ou deux pages (au choix de la lectrice), clic gauche = page précédente,
+// clic droit = page suivante, flèches du clavier. La page se tourne comme dans un vrai livre, avec un bruit
+// de papier (qu'on peut couper).
 const Lecteur = (() => {
   const CSS = `
 .lx{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:var(--lx-fond);color:var(--lx-encre);
@@ -38,8 +38,6 @@ const Lecteur = (() => {
 .lx-flux p{margin:0;text-indent:1.4em;text-align:justify;hyphens:auto;-webkit-hyphens:auto}
 .lx-flux h1,.lx-flux h2,.lx-flux h3{font-family:Nunito,system-ui,sans-serif;font-weight:900;text-align:center;line-height:1.25;margin:.4em 0 .9em;break-after:avoid}
 .lx-flux img,.lx-flux svg{max-width:100%;max-height:var(--lx-h);object-fit:contain;display:block;margin:0 auto;break-inside:avoid}
-.lx-cadre.defil{overflow-y:auto;touch-action:auto}
-.lx-cadre.defil .lx-flux{position:static;transform:none!important;padding-bottom:40px}
 .lx-fixe{position:absolute;top:0;left:0;transform-origin:0 0;overflow:hidden;background:#fff;box-shadow:0 6px 20px rgba(0,0,0,.15)}
 .lx-fixe img{display:block}
 .lx-fixe>img:only-child{width:100%;height:100%;object-fit:contain}
@@ -81,18 +79,16 @@ const Lecteur = (() => {
 .lx.large .lx-livre{flex:none;height:100%;max-height:820px;background:var(--lx-papier);border-radius:6px;box-shadow:0 30px 60px rgba(28,42,78,.25),0 0 0 1px rgba(28,42,78,.06)}
 .lx.large .lx-livre.deux{aspect-ratio:1.42;max-width:calc(100% - 160px)}
 .lx.large .lx-livre.un{aspect-ratio:.72;max-width:calc(100% - 160px)}
-.lx.large .lx-livre.defil{width:min(780px,calc(100% - 160px))}
 .lx.large .lx-livre.deux::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:60px;margin-left:-30px;pointer-events:none;
   background:linear-gradient(90deg,transparent,rgba(28,42,78,.08) 46%,rgba(28,42,78,.16) 50%,rgba(28,42,78,.08) 54%,transparent)}
 .lx.large .lx-livre.fixe{background:none;box-shadow:none;aspect-ratio:auto;width:calc(100% - 160px);max-height:none}
 .lx.large .lx-livre.fixe::after{display:none}
 .lx.large .lx-cadre{inset:46px 52px 44px}
-.lx.large .lx-livre.defil .lx-cadre{inset:0;padding:40px 56px 0}
 .lx.large .lx-livre.fixe .lx-cadre{inset:0}
 .lx.large .lx-num{display:block;position:absolute;bottom:16px;font:500 12px Inter,system-ui,sans-serif;color:var(--lx-doux);text-align:center;width:50%}
 .lx.large .lx-num.g{left:0}.lx.large .lx-num.d{right:0}
 .lx.large .lx-livre.un .lx-num.g{width:100%}
-.lx.large .lx-livre.un .lx-num.d,.lx.large .lx-livre.defil .lx-num,.lx.large .lx-livre.fixe .lx-num{display:none}
+.lx.large .lx-livre.un .lx-num.d,.lx.large .lx-livre.fixe .lx-num{display:none}
 .lx.large .lx-ruban{display:block;position:absolute;top:-6px;right:16px;width:22px;height:70px;background:#e5484d;clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%);z-index:1;pointer-events:none}
 .lx.large .lx-livre.fixe .lx-ruban{display:none}
 .lx.large .lx-aide{display:block;position:absolute;bottom:0;left:50%;transform:translateX(-50%);background:rgba(28,42,78,.88);color:#fff;font-size:13px;padding:8px 14px;border-radius:99px;white-space:nowrap;transition:opacity .6s;z-index:1;pointer-events:none}
@@ -108,19 +104,40 @@ const Lecteur = (() => {
 .lx.large .lx-panneau h2{text-align:left}
 .lx.large .lx-voile{background:transparent}
 .lx.large .lx-bloc-vue{display:block}
+.lx-choix.vues,.lx-choix.sons{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lx-choix.sons button{font:500 14px Inter,system-ui,sans-serif}
+.lx-choix.sons button[aria-pressed=true]{border-color:#2457d6;background:#e8efff;color:#2457d6}
+
+/* ---------- Page qui se tourne (ordinateur) ---------- */
+.lx.large .lx-livre{perspective:2600px}
+.lx.large .lx-flux{transition:none}
+.lx-cache,.lx-feuille{position:absolute;top:0;bottom:0;pointer-events:none}
+.lx-feuille{z-index:2;transform-style:preserve-3d}
+.lx-face{position:absolute;inset:0;overflow:hidden;background:var(--lx-papier);backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.lx-cache{overflow:hidden;background:var(--lx-papier)}
+.lx-face.dos{transform:rotateY(180deg)}
+.lx-instant{position:absolute;top:0;bottom:0}
+.lx-instant .lx-num{display:block}
+.lx-ombre{position:absolute;inset:0;opacity:0}
+.lx-face.d .lx-ombre{background:linear-gradient(90deg,rgba(28,42,78,.35),rgba(28,42,78,.06) 40%,transparent)}
+.lx-face.g .lx-ombre{background:linear-gradient(270deg,rgba(28,42,78,.35),rgba(28,42,78,.06) 40%,transparent)}
+.lx-face.d{border-radius:0 6px 6px 0;box-shadow:inset 18px 0 24px -18px rgba(28,42,78,.3)}
+.lx-face.g{border-radius:6px 0 0 6px;box-shadow:inset -18px 0 24px -18px rgba(28,42,78,.3)}
+.lx-livre.un .lx-face{border-radius:6px;box-shadow:0 0 0 1px rgba(28,42,78,.06)}
 @media (prefers-reduced-motion:reduce){.lx-flux,.lx-progres i,.lx-aide{transition:none}}`;
 
   const POLICES = { livre: ['Livre', "Literata, Georgia, serif"], classique: ['Classique', "Georgia, 'Times New Roman', serif"], moderne: ['Moderne', "Inter, system-ui, -apple-system, sans-serif"] };
   const FONDS = { blanc: ['Blanc', '#ffffff', '#1f2433'], papier: ['Papier', '#fbf5ea', '#3b3226'], nuit: ['Nuit bleue', '#1f2b47', '#dfe6f5'] };
-  const VUES = { '1': '1 page', '2': '2 pages', defil: 'Défilement' };
+  const VUES = { '1': '1 page', '2': '2 pages' };
   const CARACTERES_PAR_MINUTE = 1300;
   const LARGEUR_ORDINATEUR = 900;      // en dessous : présentation téléphone
-  const SIGNES_MIN_PAR_LIGNE = 42;     // en dessous, deux pages seraient trop serrées : on passe en une page
-  let reglages = { taille: 100, police: 'livre', fond: 'blanc', affichage: '2' };
+  const DUREE_PAGE = 700;              // temps pour tourner une page (millisecondes)
+  let reglages = { taille: 100, police: 'livre', fond: 'blanc', affichage: '2', son: true };
   try { Object.assign(reglages, JSON.parse(localStorage.getItem('papyrus-reglages') || '{}')); } catch (e) {}
   if (!FONDS[reglages.fond]) reglages.fond = 'blanc';
   if (!POLICES[reglages.police]) reglages.police = 'livre';
-  if (!VUES[reglages.affichage]) reglages.affichage = '2';
+  if (!VUES[reglages.affichage]) reglages.affichage = '2';   // l'ancien « Défilement » redevient 2 pages
+  const mouvementReduit = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const souris = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
 
   let L = null; // état du livre ouvert
@@ -165,19 +182,11 @@ const Lecteur = (() => {
 
   function tailleTexte() { return 18 * reglages.taille / 100; }
 
-  // Quel affichage utiliser maintenant : 'un', 'deux' ou 'defil'
+  // Quel affichage utiliser maintenant : 'un' ou 'deux'. Sur ordinateur, c'est la lectrice qui choisit,
+  // même si le texte est très grand.
   function choisirMode() {
-    L.auto1 = false;
     if (!L.large) return 'un';
-    if (L.fixe) return reglages.affichage === '2' ? 'deux' : 'un';
-    if (reglages.affichage === '1') return 'un';
-    if (reglages.affichage === 'defil') return 'defil';
-    // Deux pages : on vérifie qu'il reste assez de place pour des lignes confortables
-    L.livre.className = 'lx-livre deux';
-    const r = L.cadre.getBoundingClientRect();
-    const colonne = (r.width - 104) / 2;
-    if (colonne / (tailleTexte() * 0.5) < SIGNES_MIN_PAR_LIGNE) { L.auto1 = true; return 'un'; }
-    return 'deux';
+    return reglages.affichage === '1' ? 'un' : 'deux';
   }
 
   function mesures() {
@@ -206,7 +215,6 @@ const Lecteur = (() => {
   async function afficher(chap, position) { // position : 0..1 dans la partie, ou 'fin'
     L.mode = choisirMode();
     L.livre.className = 'lx-livre ' + L.mode + (L.fixe ? ' fixe' : '');
-    L.cadre.className = 'lx-cadre' + (L.mode === 'defil' ? ' defil' : '');
     L.chap = chap;
     const m = mesures();
     L.flux = null;
@@ -231,32 +239,20 @@ const Lecteur = (() => {
       L.cadre.replaceChildren();
       const flux = document.createElement('div');
       flux.className = 'lx-flux net';
-      const style = { fontFamily: POLICES[reglages.police][1], fontSize: tailleTexte() + 'px', lineHeight: '1.6' };
-      if (L.mode !== 'defil') {
-        const colonne = L.mode === 'deux' ? (m.w - m.gap) / 2 : m.w;
-        Object.assign(style, { width: m.w + 'px', height: m.h + 'px', columnWidth: colonne + 'px', columnGap: m.gap + 'px', columnFill: 'auto' });
-      }
-      Object.assign(flux.style, style);
+      const colonne = L.mode === 'deux' ? (m.w - m.gap) / 2 : m.w;
+      Object.assign(flux.style, { fontFamily: POLICES[reglages.police][1], fontSize: tailleTexte() + 'px', lineHeight: '1.6',
+        width: m.w + 'px', height: m.h + 'px', columnWidth: colonne + 'px', columnGap: m.gap + 'px', columnFill: 'auto' });
       flux.style.setProperty('--lx-h', (m.h - 8) + 'px');
       flux.append(...div.childNodes);
       L.cadre.append(flux);
       L.flux = flux;
       await Promise.all([...flux.querySelectorAll('img')].map(im => im.decode().catch(() => {})));
-      if (L.mode === 'defil') {
-        const H = Math.max(1, flux.scrollHeight);
-        L.cols = Math.max(1, Math.ceil(H / Math.max(1, L.cadre.clientHeight)));
-        L.cadre.scrollTop = position === 'fin' ? H : (position || 0) * H;
-        L.nb = L.cols;
-        lireDefilement();
-      } else {
-        const colonne = L.mode === 'deux' ? (m.w - m.gap) / 2 : m.w;
-        L.cols = Math.max(1, Math.round((flux.scrollWidth + m.gap) / (colonne + m.gap)));
-        const parVue = L.mode === 'deux' ? 2 : 1;
-        L.nb = Math.ceil(L.cols / parVue);
-        const c = position === 'fin' ? L.cols - 1 : Math.min(L.cols - 1, Math.floor((position || 0) * L.cols + 0.0001));
-        L.page = Math.floor(c / parVue);
-        placer();
-      }
+      L.cols = Math.max(1, Math.round((flux.scrollWidth + m.gap) / (colonne + m.gap)));
+      const parVue = L.mode === 'deux' ? 2 : 1;
+      L.nb = Math.ceil(L.cols / parVue);
+      const c = position === 'fin' ? L.cols - 1 : Math.min(L.cols - 1, Math.floor((position || 0) * L.cols + 0.0001));
+      L.page = Math.floor(c / parVue);
+      placer();
       L.parPage = Math.max(200, L.longueurs[chap] / L.cols);
       requestAnimationFrame(() => flux.classList.remove('net'));
     }
@@ -265,12 +261,7 @@ const Lecteur = (() => {
 
   function placer() {
     const m = mesures();
-    if (L.flux && L.mode !== 'defil') L.flux.style.transform = `translateX(${-L.page * (m.w + m.gap)}px)`;
-  }
-
-  function lireDefilement() {
-    const H = Math.max(1, L.flux.scrollHeight), h = Math.max(1, L.cadre.clientHeight);
-    L.page = Math.min(L.cols - 1, Math.floor(L.cadre.scrollTop / h));
+    if (L.flux) L.flux.style.transform = `translateX(${-L.page * (m.w + m.gap)}px)`;
   }
 
   function chapitreCourant() {
@@ -321,13 +312,111 @@ const Lecteur = (() => {
     const chap = L.fixe ? '' : chapitreCourant();
     q('.lx-chap').textContent = L.large && L.auteur ? [L.auteur, chap].filter(Boolean).join(' · ') : chap;
     const fin = L.fixe ? (L.pagesVisibles || [L.chap]).slice(-1)[0] >= n - 1 : (L.chap >= n - 1 && L.page >= L.nb - 1);
-    q('.lx-cote.prec').disabled = L.chap === 0 && L.page === 0 && !(L.mode === 'defil' && L.cadre.scrollTop > 4);
-    q('.lx-cote.suiv').disabled = fin && L.mode !== 'defil';
+    q('.lx-cote.prec').disabled = L.chap === 0 && L.page === 0;
+    q('.lx-cote.suiv').disabled = fin;
     // Mémorise la page atteinte (un peu après, pour ne pas écrire à chaque page tournée vite)
-    const frac = L.fixe ? 0 : L.mode === 'defil' ? L.cadre.scrollTop / Math.max(1, L.flux.scrollHeight) : premiereColonne() / L.cols;
+    const frac = L.fixe ? 0 : premiereColonne() / L.cols;
     L.enAttente = { pos: { chap: L.chap, frac }, pourcent: Math.round(pourcent * 100) };
     clearTimeout(L.tMem);
     L.tMem = setTimeout(memoriser, 600);
+  }
+
+  // Bruit de papier, fabriqué sur place (pas de fichier audio) : un froissement qui glisse, puis la page qui se pose
+  let audio = null;
+  function bruitPage() {
+    if (!reglages.son) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+      const sr = audio.sampleRate, buf = audio.createBuffer(1, Math.floor(sr * 0.6), sr), x = buf.getChannelData(0);
+      const pas = Math.floor(sr * 0.007);
+      let grain = 1, sourd = 0;
+      for (let k = 0; k < x.length; k++) {
+        const t = k / sr;
+        if (k % pas === 0) grain = 0.45 + Math.random() * 0.55;
+        const enveloppe = t < 0.06 ? t / 0.06 : Math.exp(-(t - 0.06) * 7);
+        const pose = t > 0.42 ? Math.exp(-(t - 0.42) * 40) * 1.4 : 0;
+        sourd = 0.97 * sourd + 0.03 * (Math.random() * 2 - 1);
+        x[k] = (Math.random() * 2 - 1) * enveloppe * grain * 0.5 + sourd * pose * 6;
+      }
+      const src = audio.createBufferSource(); src.buffer = buf;
+      const filtre = audio.createBiquadFilter(); filtre.type = 'bandpass'; filtre.Q.value = 0.7;
+      filtre.frequency.setValueAtTime(3200, audio.currentTime);
+      filtre.frequency.exponentialRampToValueAtTime(900, audio.currentTime + 0.5);
+      const volume = audio.createGain(); volume.gain.value = 0.9;
+      src.connect(filtre).connect(volume).connect(audio.destination);
+      src.start();
+    } catch (e) {}
+  }
+
+  // Photo de ce qui est affiché dans le livre (texte et numéros de page), pour la feuille qui tourne
+  function instantane() {
+    const r = L.livre.getBoundingClientRect();
+    const d = document.createElement('div');
+    d.className = 'lx-instant'; d.style.width = r.width + 'px';
+    d.append(L.cadre.cloneNode(true), ...[...L.livre.querySelectorAll(':scope > .lx-num')].map(n => n.cloneNode(true)));
+    return d;
+  }
+  // Un morceau de livre : côté 'g' (moitié gauche), 'd' (moitié droite) ou 'tout' (une seule page)
+  function morceau(classe, cote, photo) {
+    const r = L.livre.getBoundingClientRect(), moitie = r.width / 2;
+    const el = document.createElement('div');
+    el.className = classe + (cote === 'tout' ? '' : ' ' + cote);
+    el.style.left = cote === 'd' ? moitie + 'px' : '0';
+    el.style.width = (cote === 'tout' ? r.width : moitie) + 'px';
+    if (photo) { photo.style.left = cote === 'd' ? -moitie + 'px' : '0'; el.append(photo); }
+    return el;
+  }
+  function finirTournage() { if (L && L.tournage) L.tournage(); }
+
+  // Tourne la page comme dans un livre : sens 1 = vers la suivante (de droite à gauche), -1 = vers la précédente
+  async function tourner(sens, changer) {
+    finirTournage();
+    const anime = L.large && !L.fixe && !mouvementReduit;
+    const avant = anime ? instantane() : null;
+    const repere = L.chap + ':' + L.page;
+    L.occupe = true;
+    try { await changer(); } finally { L.occupe = false; }
+    if (!L || L.chap + ':' + L.page === repere) return;
+    bruitPage();
+    if (!anime) return;
+    const apres = instantane();
+    const deux = L.mode === 'deux';
+    const feuille = document.createElement('div');
+    feuille.className = 'lx-feuille';
+    let cache = null, faces;
+    if (deux) {
+      // Suivante : la page de droite se soulève et vient se poser à gauche. Précédente : l'inverse.
+      const depart = sens > 0 ? 'd' : 'g', arrivee = sens > 0 ? 'g' : 'd';
+      cache = morceau('lx-cache', arrivee, avant.cloneNode(true));
+      Object.assign(feuille.style, { left: depart === 'd' ? '50%' : '0', width: '50%', transformOrigin: depart === 'd' ? 'left center' : 'right center' });
+      const recto = morceau('lx-face', depart, avant), verso = morceau('lx-face dos', arrivee, apres);
+      recto.style.left = verso.style.left = '0';
+      faces = [recto, verso];
+    } else {
+      // Une page : elle se soulève par la droite et part vers la gauche (ou revient, pour la précédente)
+      Object.assign(feuille.style, { left: '0', width: '100%', transformOrigin: 'left center' });
+      if (sens < 0) cache = morceau('lx-cache', 'tout', avant);
+      const recto = morceau('lx-face', 'tout', sens > 0 ? avant : apres), verso = morceau('lx-face dos', 'tout', null);
+      faces = [recto, verso];
+    }
+    faces.forEach(f => { const o = document.createElement('div'); o.className = 'lx-ombre'; f.append(o); });
+    feuille.append(...faces);
+    if (cache) L.livre.append(cache);
+    L.livre.append(feuille);
+    const angle = deux ? (sens > 0 ? -180 : 180) : -180;
+    const tours = deux || sens > 0 ? [0, angle] : [angle, 0];
+    const temps = { duration: DUREE_PAGE, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'forwards' };
+    const anims = [feuille.animate(tours.map(a => ({ transform: `rotateY(${a}deg)` })), temps)];
+    // Une page : elle s'efface en sortant du livre (le fondu va sur les faces, pas sur la feuille, pour garder le recto-verso)
+    if (!deux) faces.forEach(f => anims.push(f.animate(sens > 0 ? [{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1, offset: 0.45 }, { opacity: 1 }], temps)));
+    const ombres = feuille.querySelectorAll('.lx-ombre');
+    const recto = deux || sens > 0 ? ombres[0] : ombres[1], verso = recto === ombres[0] ? ombres[1] : ombres[0];
+    anims.push(recto.animate([{ opacity: 0 }, { opacity: 0.8 }], { ...temps, duration: DUREE_PAGE / 2 }));
+    anims.push(verso.animate([{ opacity: 0.8 }, { opacity: 0.8, offset: 0.5 }, { opacity: 0 }], temps));
+    const nettoyer = () => { anims.forEach(a => a.cancel()); feuille.remove(); if (cache) cache.remove(); if (L && L.tournage === nettoyer) L.tournage = null; };
+    L.tournage = nettoyer;
+    anims[0].onfinish = nettoyer;
   }
 
   async function suivante() {
@@ -335,32 +424,28 @@ const Lecteur = (() => {
     if (L.fixe) {
       const v = L.pagesVisibles || [L.chap];
       const apres = v[v.length - 1] + 1;
-      if (apres < L.spine.length) { L.occupe = true; await afficher(apres, 0); L.occupe = false; }
+      if (apres < L.spine.length) await tourner(1, () => afficher(apres, 0));
       return;
     }
-    if (L.mode === 'defil') {
-      const c = L.cadre;
-      if (c.scrollTop + c.clientHeight < c.scrollHeight - 4) { c.scrollBy({ top: c.clientHeight * 0.9, behavior: 'smooth' }); return; }
-    } else if (L.page < L.nb - 1) { L.page++; placer(); return statut(); }
-    if (L.chap < L.spine.length - 1) { L.occupe = true; await afficher(L.chap + 1, 0); L.occupe = false; }
+    if (L.page < L.nb - 1) return tourner(1, () => { L.page++; placer(); statut(); });
+    if (L.chap < L.spine.length - 1) await tourner(1, () => afficher(L.chap + 1, 0));
   }
   async function precedente() {
     if (!L || L.occupe || !L.spine) return;
     if (L.fixe) {
       const v = L.pagesVisibles || [L.chap];
-      if (v[0] > 0) { L.occupe = true; await afficher(v[0] - 1, 0); L.occupe = false; }
+      if (v[0] > 0) await tourner(-1, () => afficher(v[0] - 1, 0));
       return;
     }
-    if (L.mode === 'defil') {
-      if (L.cadre.scrollTop > 4) { L.cadre.scrollBy({ top: -L.cadre.clientHeight * 0.9, behavior: 'smooth' }); return; }
-    } else if (L.page > 0) { L.page--; placer(); return statut(); }
-    if (L.chap > 0) { L.occupe = true; await afficher(L.chap - 1, 'fin'); L.occupe = false; }
+    if (L.page > 0) return tourner(-1, () => { L.page--; placer(); statut(); });
+    if (L.chap > 0) await tourner(-1, () => afficher(L.chap - 1, 'fin'));
   }
   async function remettre() { // après un changement de réglage ou de taille d'écran
     if (!L || !L.spine) return;
+    finirTournage();
     L.large = window.innerWidth >= LARGEUR_ORDINATEUR;
     L.racine.classList.toggle('large', L.large);
-    const frac = L.fixe ? 0 : L.mode === 'defil' ? L.cadre.scrollTop / Math.max(1, L.flux ? L.flux.scrollHeight : 1) : premiereColonne() / L.cols;
+    const frac = L.fixe ? 0 : premiereColonne() / L.cols;
     await afficher(L.chap, frac);
     if (L.majPanneau) L.majPanneau();
   }
@@ -397,11 +482,12 @@ const Lecteur = (() => {
     const aa = document.createElement('div'); aa.className = 'lx-panneau'; aa.hidden = true;
     aa.setAttribute('role', 'dialog'); aa.setAttribute('aria-label', 'Réglages de lecture');
     aa.innerHTML = `<div class="lx-poignee"></div><h2>Réglages de lecture</h2>
-      <div class="lx-bloc-vue"><div class="lx-lab">Affichage</div><div class="lx-choix vues"></div><p class="lx-note" hidden>Le texte est grand : passage automatique en 1 page.</p></div>
+      <div class="lx-bloc-vue"><div class="lx-lab">Affichage</div><div class="lx-choix vues"></div><p class="lx-note">Papyrus garde votre choix, même si vous agrandissez le texte.</p></div>
       <div class="lx-bloc-texte"><div class="lx-lab">Taille du texte</div>
       <div class="lx-taille"><b style="font-size:14px">A</b><input type="range" min="70" max="220" step="10" aria-label="Taille du texte"><b style="font-size:22px">A</b></div>
       <div class="lx-lab">Police</div><div class="lx-choix polices"></div></div>
-      <div class="lx-lab">Fond</div><div class="lx-choix fonds"></div>`;
+      <div class="lx-lab">Fond</div><div class="lx-choix fonds"></div>
+      <div class="lx-lab">Son des pages</div><div class="lx-choix sons"></div>`;
     const curseur = aa.querySelector('input');
     curseur.value = reglages.taille;
     curseur.addEventListener('change', () => { reglages.taille = +curseur.value; enregistrer(); remettre(); });
@@ -413,19 +499,21 @@ const Lecteur = (() => {
     const vues = Object.entries(VUES).map(([k, nom]) => { const b = bouton(nom, () => { reglages.affichage = k; enregistrer(); remettre(); }); b.dataset.v = k; return b; });
     const polices = Object.entries(POLICES).map(([k, [nom, famille]]) => { const b = bouton(nom, () => { reglages.police = k; enregistrer(); maj(); remettre(); }, { fontFamily: famille }); b.dataset.v = k; return b; });
     const fonds = Object.entries(FONDS).map(([k, [nom, bg, fg]]) => { const b = bouton(nom, () => { reglages.fond = k; enregistrer(); L.racine.dataset.fond = k; maj(); }, { background: bg, color: fg }); b.dataset.v = k; return b; });
+    const sons = [[true, 'Activé'], [false, 'Coupé']].map(([v, nom]) => { const b = bouton(nom, () => { reglages.son = v; enregistrer(); maj(); if (v) bruitPage(); }); b.dataset.v = String(v); return b; });
     aa.querySelector('.vues').append(...vues);
+    aa.querySelector('.sons').append(...sons);
     aa.querySelector('.polices').append(...polices);
     aa.querySelector('.fonds').append(...fonds);
-    if (L.fixe) { aa.querySelector('.lx-bloc-texte').hidden = true; vues[2].hidden = true; aa.querySelector('.vues').style.gridTemplateColumns = 'repeat(2,minmax(0,1fr))'; }
+    if (L.fixe) aa.querySelector('.lx-bloc-texte').hidden = true;
     function maj() {
       vues.forEach(b => b.setAttribute('aria-pressed', b.dataset.v === reglages.affichage));
       polices.forEach(b => b.setAttribute('aria-pressed', b.dataset.v === reglages.police));
+      sons.forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(reglages.son !== false)));
       fonds.forEach(b => {
         const on = b.dataset.v === reglages.fond;
         b.setAttribute('aria-pressed', on);
         b.style.border = '2px solid ' + (on ? '#2457d6' : (b.dataset.v === 'nuit' ? FONDS.nuit[1] : '#e3e8f0'));
       });
-      aa.querySelector('.lx-note').hidden = !L.auto1;
     }
     maj();
     L.majPanneau = maj;
@@ -555,7 +643,7 @@ const Lecteur = (() => {
       let x0 = null, y0 = 0;
       L.cadre.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
       L.cadre.addEventListener('touchend', e => {
-        if (x0 === null || L.mode === 'defil') { x0 = null; return; }
+        if (x0 === null) return;
         const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
         x0 = null;
         if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { e.preventDefault(); dx < 0 ? suivante() : precedente(); L.swipe = Date.now(); }
@@ -566,15 +654,10 @@ const Lecteur = (() => {
         if (x < 0.3) precedente(); else if (x > 0.7) suivante(); else racine.classList.toggle('calme');
       });
     }
-    L.cadre.addEventListener('scroll', () => {
-      if (L.mode !== 'defil' || !L.flux) return;
-      clearTimeout(L.tScroll);
-      L.tScroll = setTimeout(() => { if (L && L.flux) { lireDefilement(); statut(); } }, 120);
-    });
     L.clavier = e => {
       if (e.key === 'Escape') {
         if (L.panneaux && (!L.panneaux.aa.hidden || !L.panneaux.chaps.hidden)) L.panneaux.fermerTout(); else fermer();
-      } else if (['ArrowRight', 'PageDown'].includes(e.key) || (e.key === ' ' && L.mode !== 'defil')) { e.preventDefault(); suivante(); }
+      } else if (['ArrowRight', 'PageDown'].includes(e.key) || e.key === ' ') { e.preventDefault(); suivante(); }
       else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); precedente(); }
     };
     document.addEventListener('keydown', L.clavier);
@@ -587,6 +670,7 @@ const Lecteur = (() => {
   function fermer() {
     if (!L) return;
     clearTimeout(L.tMem);
+    finirTournage();
     memoriser();
     const options = L.options;
     document.removeEventListener('keydown', L.clavier);
