@@ -50,6 +50,15 @@ const Ecouteur = (() => {
 .ec-fen .prog i{display:block;height:100%;width:0;background:#2457d6;transition:width .3s}
 .ec-fen .etat{display:flex;justify-content:space-between;font-size:13px;color:#5d6a85;font-weight:600}
 .ec-fen .pret{text-align:center;font-size:44px;margin:6px 0}
+.ec-attente{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;color:#2457d6;font-weight:700;min-height:0;margin-bottom:6px}
+.ec-attente:empty{display:none}
+.ec-attente .rond{width:14px;height:14px;border:2px solid #c9d7fb;border-top-color:#2457d6;border-radius:50%;animation:ec-t .8s linear infinite;flex:none}
+@keyframes ec-t{to{transform:rotate(360deg)}}
+.ec-fen h4{margin:16px 0 6px;font-size:13px;font-weight:800;color:#5d6a85;text-transform:uppercase;letter-spacing:.04em}
+.ec-fen .v{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:#f3f5f9;border-radius:12px;padding:12px;margin:6px 0;font-size:15px;color:#1c2a4e;cursor:pointer}
+.ec-fen .v.on{background:#e8efff;color:#2457d6;box-shadow:inset 0 0 0 2px #2457d6}
+.ec-fen .v>span:first-child{flex:1}.ec-fen .v b{display:block}.ec-fen .v small{display:block;color:#5d6a85;font-size:12px;margin-top:2px;font-weight:500}
+.ec-fen .badge{display:inline-block;background:#e5484d;color:#fff;border-radius:99px;font-size:11px;font-weight:800;padding:3px 8px;margin-left:4px;vertical-align:1px}
 .ec-vide{max-width:520px;margin:40px auto;text-align:center;background:#fff;border-radius:18px;padding:24px;font-size:15px;color:#5d6a85}
 `;
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -127,8 +136,8 @@ const Ecouteur = (() => {
   async function ouvrir(epub, options = {}) {
     if (!document.getElementById('ec-style')) { const s = el('style'); s.id = 'ec-style'; s.textContent = CSS; document.head.appendChild(s); }
     const livre = await analyser(epub);
-    E = { livre, options, idx: 0, lecture: false, jeton: 0, vitesse: 1, voix: null, minuterie: null, finChapitre: false, verrou: null, chapAffiche: -1 };
-    try { const r = JSON.parse(localStorage.getItem('papyrus-ecoute-reglages') || '{}'); if (VITESSES.includes(r.vitesse)) E.vitesse = r.vitesse; E.nomVoix = r.voix; } catch (e) { }
+    E = { livre, options, f5: { cache: new Map(), audio: null, courant: null }, idx: 0, lecture: false, jeton: 0, vitesse: 1, voix: null, minuterie: null, finChapitre: false, verrou: null, chapAffiche: -1 };
+    try { const r = JSON.parse(localStorage.getItem('papyrus-ecoute-reglages') || '{}'); if (VITESSES.includes(r.vitesse)) E.vitesse = r.vitesse; E.nomVoix = r.voixChoisie || 'papyrus'; } catch (e) { }
     if (options.depart != null && options.depart < livre.phrases.length) E.idx = options.depart;
     construire(options.couverture);
     if (!livre.phrases.length) {
@@ -136,7 +145,6 @@ const Ecouteur = (() => {
       E.racine.querySelector('.ec-bas').hidden = true;
       return;
     }
-    if (!window.speechSynthesis) toast('Ce navigateur ne sait pas lire à voix haute.');
     chargerVoix();
     if (window.speechSynthesis) speechSynthesis.onvoiceschanged = chargerVoix;
     afficher(true);
@@ -151,10 +159,11 @@ const Ecouteur = (() => {
 <button class="ec-b chap" type="button">☰ Chapitres</button><button class="ec-b fermer" type="button">✕</button></div>
 <div class="ec-texte"><div class="ec-page"></div><p class="ec-aide">Touchez une phrase pour l'écouter à partir de là.</p></div>
 <div class="ec-bas"><div class="in">
+ <div class="ec-attente"></div>
  <div class="ec-barre" role="slider" aria-label="Avancement"><i></i></div>
  <div class="ec-temps"><span class="pos"></span><span class="reste"></span></div>
  <div class="ec-cmd"><button class="ec-saut prec" type="button" aria-label="Phrase précédente">⏮</button><button class="ec-rond play" type="button" aria-label="Lecture">▶</button><button class="ec-saut suiv" type="button" aria-label="Phrase suivante">⏭</button></div>
- <div class="ec-regl"><button class="vit" type="button"></button><select class="voix" aria-label="Voix"></select><button class="minu" type="button">⏾ Minuterie</button><button class="mp3" type="button">⬇ Fichier audio</button></div>
+ <div class="ec-regl"><button class="vit" type="button"></button><button class="voixb" type="button">🎙 Voix</button><button class="minu" type="button">⏾ Minuterie</button><button class="mp3" type="button">⬇ Fichier audio</button></div>
 </div></div>
 <div class="ec-toast"></div>`;
     document.body.appendChild(r);
@@ -170,8 +179,8 @@ const Ecouteur = (() => {
     q('.play').onclick = () => E.lecture ? pause() : jouer();
     q('.prec').onclick = () => aller(E.idx - 1);
     q('.suiv').onclick = () => aller(E.idx + 1);
-    q('.vit').onclick = () => { E.vitesse = VITESSES[(VITESSES.indexOf(E.vitesse) + 1) % VITESSES.length]; garderReglages(); majReglages(); if (E.lecture) relancer(); else majEtat(); };
-    q('.voix').onchange = e => { E.voix = E.voixListe[e.target.value] || null; E.nomVoix = E.voix && E.voix.name; garderReglages(); if (E.lecture) relancer(); };
+    q('.vit').onclick = () => { E.vitesse = VITESSES[(VITESSES.indexOf(E.vitesse) + 1) % VITESSES.length]; garderReglages(); majReglages(); if (E.f5.audio) E.f5.audio.playbackRate = E.vitesse; if (E.lecture && !papyrus()) relancer(); else majEtat(); };
+    q('.voixb').onclick = menuVoix;
     q('.minu').onclick = menuMinuterie;
     q('.mp3').onclick = menuAudio;
     const barre = q('.ec-barre');
@@ -254,8 +263,9 @@ const Ecouteur = (() => {
 
   function majReglages() {
     E.racine.querySelector('.vit').textContent = 'Vitesse ' + String(E.vitesse).replace('.', ',') + '×';
+    E.racine.querySelector('.voixb').textContent = '🎙 Voix : ' + (papyrus() ? 'Papyrus' : E.voix ? nomCourt(E.voix) : 'appareil');
   }
-  function garderReglages() { try { localStorage.setItem('papyrus-ecoute-reglages', JSON.stringify({ vitesse: E.vitesse, voix: E.nomVoix })); } catch (e) { } }
+  function garderReglages() { try { localStorage.setItem('papyrus-ecoute-reglages', JSON.stringify({ vitesse: E.vitesse, voixChoisie: E.nomVoix })); } catch (e) { } }
 
   function chargerVoix() {
     if (!E) return;
@@ -265,24 +275,129 @@ const Ecouteur = (() => {
     // Les voix « améliorées » ou « premium » d'abord
     liste.sort((a, b) => (/premium|enhanced|améliorée|natural|neural/i.test(b.name) - /premium|enhanced|améliorée|natural|neural/i.test(a.name)) || (b.localService - a.localService));
     E.voixListe = liste;
-    const s = E.racine.querySelector('.voix');
-    s.innerHTML = liste.length ? liste.map((v, i) => `<option value="${i}">🗣 ${echap(v.name.replace(/\s*\((Français|French)[^)]*(\)[^)]*)?\)\s*/i, ' ').trim())}${/^fr/i.test(v.lang) ? '' : ' (' + v.lang + ')'}</option>`).join('') : '<option>Voix par défaut</option>';
-    const k = liste.findIndex(v => v.name === E.nomVoix);
+    const k = liste.findIndex(v => v.voiceURI === E.nomVoix || v.name === E.nomVoix);
     E.voix = liste[k >= 0 ? k : 0] || null;
-    if (k >= 0) s.value = k;
+    majReglages();
+  }
+  const papyrus = () => !E.nomVoix || E.nomVoix === 'papyrus';
+  const qualite = v => /premium/i.test(v.voiceURI + v.name) ? 2 : /enhanced|améliorée|natural|neural/i.test(v.voiceURI + v.name) ? 1 : 0;
+  const nomCourt = v => v.name.replace(/\s*\((Français|French)[^)]*(\)[^)]*)?\)\s*/i, ' ').replace(/\s*\((Enhanced|Premium|améliorée)\)/i, '').trim();
+  const libelle = v => nomCourt(v) + (qualite(v) ? ' (améliorée)' : '') + (/^fr/i.test(v.lang) ? '' : ' (' + v.lang + ')');
+  function menuVoix() {
+    const enLecture = E.lecture;
+    const v = el('div', 'ec-voile'), f = el('div', 'ec-fen');
+    const liste = (E.voixListe || []).slice().sort((a, b) => nomCourt(a).localeCompare(nomCourt(b)) || qualite(a) - qualite(b));
+    f.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Choisir la voix</b><button class="ec-b x" type="button">✕</button></div>
+<h4>Voix Papyrus</h4>
+<button class="v${papyrus() ? ' on' : ''}" data-v="papyrus" type="button"><span><b>Papyrus · F5<span class="badge">recommandée</span></b><small>Voix de femme douce et naturelle. Parfois une courte attente entre deux paragraphes.</small></span></button>
+${liste.length ? '<h4>Voix de l\'appareil · sans attente</h4>' : ''}
+${liste.map(x => `<button class="v${!papyrus() && E.voix === x ? ' on' : ''}" data-v="${echap(x.voiceURI)}" type="button"><span><b>${echap(libelle(x))}</b><small>${['Qualité simple', 'Meilleure qualité', 'Meilleure qualité'][qualite(x)]}</small></span></button>`).join('')}
+${liste.length ? '<p class="info" style="font-size:12px;margin-top:10px">Plus de voix sur iPhone : Réglages › Accessibilité › Contenu énoncé › Voix › Français.</p>' : ''}`;
+    f.querySelector('.x').onclick = () => v.remove();
+    v.onclick = e => { if (e.target === v) v.remove(); };
+    f.querySelectorAll('.v').forEach(b => b.onclick = () => {
+      if (enLecture) arreter();
+      if (b.dataset.v === 'papyrus') { E.nomVoix = 'papyrus'; }
+      else { E.voix = liste.find(x => x.voiceURI === b.dataset.v) || E.voix; E.nomVoix = E.voix && E.voix.voiceURI; }
+      garderReglages(); majReglages(); v.remove();
+      toast('Voix choisie : ' + (papyrus() ? 'Papyrus · F5' : libelle(E.voix)));
+      if (enLecture) jouer();
+    });
+    v.appendChild(f); E.racine.appendChild(v);
   }
 
   // ---------- Lecture ----------
   function jouer() {
-    if (!window.speechSynthesis) return toast('Ce navigateur ne sait pas lire à voix haute.');
+    if (!papyrus() && !window.speechSynthesis) return toast('Ce navigateur ne sait pas lire à voix haute. Choisissez la voix Papyrus.');
     E.lecture = true;
     garderEcranAllume(); sessionMedia();
+    // Reprise après une pause : on repart du même endroit du paragraphe, sans le refabriquer
+    const c = E.f5.courant;
+    if (papyrus() && c && E.f5.audio && !E.f5.audio.ended && E.idx >= c.debut && E.idx < c.fin) {
+      const jeton = ++E.jeton; ecouterF5(c, jeton); E.f5.audio.play().catch(() => { arreter(); toast('Touchez ▶ pour démarrer la lecture.'); }); afficher(); return;
+    }
     relancer();
   }
   function relancer() {
     const jeton = ++E.jeton;
-    speechSynthesis.cancel();
-    setTimeout(() => { if (E && E.jeton === jeton && E.lecture) dire(jeton); }, 60);
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    couperF5();
+    setTimeout(() => { if (E && E.jeton === jeton && E.lecture) (papyrus() ? direF5 : dire)(jeton); }, 60);
+  }
+
+  // ---------- Voix Papyrus (F5) : fabriquée sur l'appareil, paragraphe par paragraphe ----------
+  function attente(t) {
+    const a = E && E.racine.querySelector('.ec-attente');
+    if (a) a.innerHTML = t ? '<span class="rond"></span>' + echap(t) : '';
+  }
+  // Morceau à lire : de la phrase i jusqu'à la fin de son paragraphe
+  function morceau(i) {
+    const P = E.livre.phrases; let j = i + 1;
+    while (j < P.length && P[j].p === P[i].p && P[j].c === P[i].c && j - i < 12) j++;
+    return { debut: i, fin: j, texte: P.slice(i, j).map(x => x.t).join(' ') };
+  }
+  function preparerF5(m) {
+    let pr = E.f5.cache.get(m.debut);
+    if (!pr) {
+      pr = synthetiser(m.texte).then(d => ({ url: URL.createObjectURL(enWav(d.samples, d.taux)), duree: d.samples.length / d.taux }));
+      pr.catch(() => { });
+      E.f5.cache.set(m.debut, pr);
+    }
+    return pr;
+  }
+  function couperF5() {
+    const a = E.f5.audio;
+    if (a) { a.onended = a.ontimeupdate = a.onerror = null; a.pause(); }
+    E.f5.audio = null; E.f5.courant = null;
+    attente('');
+  }
+  async function direF5(jeton) {
+    if (!E || jeton !== E.jeton || !E.lecture) return;
+    const P = E.livre.phrases;
+    if (E.idx >= P.length) { E.idx = P.length - 1; arreter(); return toast('Fin du livre'); }
+    if (!/[\p{L}\p{N}]/u.test(P[E.idx].t)) { E.idx++; return direF5(jeton); }
+    afficher();
+    const m = morceau(E.idx);
+    const pr = preparerF5(m);
+    let pret = false; pr.then(() => pret = true, () => pret = true);
+    await new Promise(r => setTimeout(r, 0));
+    if (!pret) attente(moteur && moteur.pret ? 'Préparation du paragraphe…' : 'Préparation de la voix…');
+    let son;
+    try { son = await pr; }
+    catch (e) { E.f5.cache.delete(m.debut); if (E && jeton === E.jeton) { arreter(); toast('La voix Papyrus n\'a pas pu démarrer. Essayez une voix de l\'appareil.'); } return; }
+    if (!E || jeton !== E.jeton || !E.lecture) return;
+    attente('');
+    if (m.fin < P.length) preparerF5(morceau(m.fin));   // le paragraphe suivant se prépare pendant l'écoute
+    const a = new Audio(son.url);
+    a.playbackRate = E.vitesse; a.preservesPitch = true;
+    E.f5.audio = a; E.f5.courant = m;
+    ecouterF5(m, jeton);
+    a.play().catch(() => { arreter(); toast('Touchez ▶ pour démarrer la lecture.'); });
+  }
+  function ecouterF5(m, jeton) {
+    const a = E.f5.audio, P = E.livre.phrases;
+    // Phrase surlignée : estimée d'après la longueur des phrases du paragraphe
+    const poids = []; let tot = 0;
+    for (let k = m.debut; k < m.fin; k++) { tot += P[k].t.length + 1; poids.push(tot); }
+    a.ontimeupdate = () => {
+      if (!E || jeton !== E.jeton || !a.duration) return;
+      const f = a.currentTime / a.duration * tot;
+      let k = 0; while (k < poids.length - 1 && poids[k] < f) k++;
+      if (m.debut + k !== E.idx) { E.idx = m.debut + k; afficher(); }
+    };
+    a.onended = () => {
+      if (!E || jeton !== E.jeton || !E.lecture) return;
+      const pr = E.f5.cache.get(m.debut); E.f5.cache.delete(m.debut);
+      if (pr) pr.then(s => URL.revokeObjectURL(s.url), () => { });
+      const chap = P[m.debut].c;
+      E.idx = Math.min(m.fin, P.length);
+      E.f5.audio = null; E.f5.courant = null;
+      if (E.idx >= P.length) { E.idx = P.length - 1; arreter(); return toast('Fin du livre'); }
+      if (E.minuterie && Date.now() >= E.minuterie) { E.minuterie = null; majMinuterie(); arreter(); return toast('Minuterie : lecture arrêtée'); }
+      if (E.finChapitre && P[E.idx].c !== chap) { E.finChapitre = false; majMinuterie(); arreter(); return toast('Fin du chapitre : lecture arrêtée'); }
+      direF5(jeton);
+    };
+    a.onerror = () => { if (E && jeton === E.jeton) { arreter(); toast('Lecture interrompue.'); } };
   }
   function dire(jeton) {
     if (!E || jeton !== E.jeton || !E.lecture) return;
@@ -313,6 +428,8 @@ const Ecouteur = (() => {
     if (!E) return;
     E.lecture = false; E.jeton++;
     if (window.speechSynthesis) speechSynthesis.cancel();
+    if (E.f5.audio) E.f5.audio.pause();   // garde le paragraphe : ▶ reprend au même endroit
+    attente('');
     if (!E.mp3) lacherEcran();
     afficher(false); memoriser();
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
@@ -320,6 +437,7 @@ const Ecouteur = (() => {
   function aller(i, sansRelance) {
     const P = E.livre.phrases;
     E.idx = Math.max(0, Math.min(P.length - 1, i));
+    if (E.f5.courant && !E.lecture) couperF5();
     afficher();
     if (E.lecture && !sansRelance) relancer();
     else if (E.lecture && sansRelance) relancer();
@@ -370,6 +488,49 @@ const Ecouteur = (() => {
     const b = E.racine.querySelector('.minu');
     b.classList.toggle('on', !!(E.minuterie || E.finChapitre));
     b.textContent = E.minuterie ? '⏾ ' + new Date(E.minuterie).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : E.finChapitre ? '⏾ Fin du chapitre' : '⏾ Minuterie';
+  }
+
+  // ---------- Moteur de la voix Papyrus (un seul, partagé par l'écoute et le MP3) ----------
+  let moteur = null;
+  function moteurF5() {
+    if (moteur) return moteur;
+    const w = new Worker(new URL('voix/st/voix-worker.mjs', location.href), { type: 'module' });
+    const m = moteur = { w, attente: new Map(), n: 0, fab: null, pret: false };
+    w.onmessage = ({ data }) => {
+      if (data.type === 'chargement') {
+        if (data.fait === data.total) m.pret = true;
+        if (E && E.lecture && !E.f5.audio) attente(`Préparation de la voix… ${Math.round(data.fait / data.total * 100)} %`);
+        if (m.fab) m.fab(data);
+        return;
+      }
+      if (data.type === 'dit' || data.type === 'erreur-dit') {
+        const r = m.attente.get(data.id); m.attente.delete(data.id);
+        if (r) data.type === 'dit' ? r.ok(data) : r.ko(new Error(data.message));
+        return;
+      }
+      if (m.fab) m.fab(data);
+    };
+    w.onerror = e => {
+      const err = new Error(e.message || 'erreur de la voix');
+      for (const r of m.attente.values()) r.ko(err);
+      m.attente.clear();
+      if (m.fab) m.fab({ type: 'erreur', message: err.message });
+      w.terminate(); moteur = null;
+    };
+    return m;
+  }
+  function synthetiser(texte) {
+    const m = moteurF5(), id = ++m.n;
+    return new Promise((ok, ko) => { m.attente.set(id, { ok, ko }); m.w.postMessage({ type: 'dire', id, texte, base: new URL('voix/st/', location.href).href }); });
+  }
+  function enWav(f32, taux) {
+    const n = f32.length, v = new DataView(new ArrayBuffer(44 + n * 2));
+    const ecrire = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    ecrire(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); ecrire(8, 'WAVE'); ecrire(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, taux, true);
+    v.setUint32(28, taux * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); ecrire(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0, o = 44; i < n; i++, o += 2) { const x = f32[i]; v.setInt16(o, x >= 1 ? 32767 : x <= -1 ? -32768 : (x * 32767) | 0, true); }
+    return new Blob([v.buffer], { type: 'audio/wav' });
   }
 
   // ---------- Fichier audio (MP3) fabriqué sur l'appareil ----------
@@ -423,18 +584,17 @@ const Ecouteur = (() => {
 <div class="prog"><i></i></div><div class="etat"><span class="pc">0 %</span><span class="rest"></span></div>
 <p class="info" style="margin-top:12px">Gardez Papyrus ouvert et l'écran allumé. Vous pouvez fermer cette fenêtre : la fabrication continue, et le bouton « ⬇ Fichier audio » la rouvre.</p>
 <button class="grand doux cacher" type="button">Fermer la fenêtre</button><button class="grand doux stop" type="button" style="color:#c62f34">Arrêter</button>`;
-    const w = new Worker(new URL('voix/st/voix-worker.mjs', location.href), { type: 'module' });
+    const mo = moteurF5(), w = mo.w;
     E.mp3 = { voile: v, w };
     garderEcranAllume();
     const q = s => f.querySelector(s);
-    const finir = () => { w.terminate(); if (E) { E.mp3 = null; if (!E.lecture) lacherEcran(); } };
+    const finir = (stop) => { if (stop) w.postMessage({ type: 'arreter' }); mo.fab = null; if (E) { E.mp3 = null; if (!E.lecture) lacherEcran(); } };
     q('.cacher').onclick = () => v.remove();
-    q('.stop').onclick = () => { finir(); v.remove(); toast('Fabrication arrêtée'); };
-    w.onmessage = ({ data }) => {
-      if (!E) return w.terminate();
-      if (data.type === 'chargement') {
-        q('.etape').textContent = `Chargement de la voix… ${Math.round(data.fait / data.total * 100)} %`;
-      } else if (data.type === 'progression') {
+    q('.stop').onclick = () => { finir(true); v.remove(); toast('Fabrication arrêtée'); };
+    mo.fab = (data) => {
+      if (!E) return finir(true);
+      if (data.type === 'chargement') { q('.etape').textContent = `Chargement de la voix… ${Math.round(data.fait / data.total * 100)} %`; return; }
+      if (data.type === 'progression') {
         const pc = data.fait / data.total;
         q('.prog i').style.width = (pc * 100).toFixed(1) + '%';
         q('.pc').textContent = Math.floor(pc * 100) + ' %';
@@ -458,14 +618,15 @@ const Ecouteur = (() => {
         if (!v.isConnected) E.racine.appendChild(v);
       }
     };
-    w.onerror = e => w.onmessage({ data: { type: 'erreur', message: e.message || 'erreur inconnue' } });
     w.postMessage({ type: 'fabriquer', base: new URL('voix/st/', location.href).href, chapitres });
   }
 
   function fermer() {
     if (!E) return;
-    if (E.mp3) { E.mp3.w.terminate(); E.mp3 = null; }
+    if (E.mp3) { E.mp3.w.postMessage({ type: 'arreter' }); if (moteur) moteur.fab = null; E.mp3 = null; }
     arreter();
+    couperF5();
+    for (const pr of E.f5.cache.values()) pr.then(s => URL.revokeObjectURL(s.url), () => { });
     document.removeEventListener('keydown', E.clavier);
     document.removeEventListener('visibilitychange', E.visibilite);
     if (window.speechSynthesis) speechSynthesis.onvoiceschanged = null;

@@ -19,6 +19,7 @@ const FICHIERS = {
 };
 
 let tts = null;
+let pret = null;
 let arret = false;
 
 async function charger(base, nom, Module, progres) {
@@ -36,8 +37,11 @@ async function charger(base, nom, Module, progres) {
   Module.FS.writeFile('/voix/' + nom, out);
 }
 
-async function initialiser(base) {
-  if (tts) return;
+function initialiser(base) {
+  if (!pret) pret = initialiserVraiment(base).catch(e => { pret = null; throw e; });
+  return pret;
+}
+async function initialiserVraiment(base) {
   const Module = await createSherpaModule({ print: () => {}, printErr: () => {} });
   Module.FS.mkdirTree('/voix');
   const total = Object.values(FICHIERS).reduce((a, b) => a + b, 0);
@@ -113,6 +117,18 @@ async function fabriquer({ chapitres }) {
 }
 
 onmessage = async ({ data }) => {
+  // Écoute directe : un paragraphe à la fois, renvoyé tel quel (44,1 kHz)
+  if (data.type === 'dire') {
+    try {
+      await initialiser(data.base);
+      const audio = tts.generateWithConfig(data.texte, { sid: VOIX, speed: VITESSE, numSteps: ETAPES, extra: { lang: 'fr' } });
+      const samples = new Float32Array(audio.samples);
+      postMessage({ type: 'dit', id: data.id, samples, taux: audio.sampleRate }, [samples.buffer]);
+    } catch (e) {
+      postMessage({ type: 'erreur-dit', id: data.id, message: String(e && e.message || e) });
+    }
+    return;
+  }
   try {
     if (data.type === 'fabriquer') {
       arret = false;
