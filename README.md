@@ -29,3 +29,5 @@ Tout se passe sur votre ordinateur : le PDF n'est envoyé nulle part.
 
 Bibliothèques incluses dans `lib/` : [pdf.js](https://github.com/mozilla/pdf.js) (Apache 2.0) et [JSZip](https://github.com/Stuk/jszip) (MIT).
 - Modifier un PDF (onglet « Modifier ») : corriger un paragraphe existant (l'ancien texte est retiré du PDF), ajouter du texte, une image, une signature, effacer une zone, surligner, puis enregistrer le PDF ou le convertir en livre. Utilise pdf-lib (lib/pdf-lib.min.js, licence MIT).
+- Écouter un livre (onglet « Écouter ») : lecture à voix haute avec la voix de l'appareil, phrase surlignée, vitesse, choix de la voix, chapitres, minuterie, reprise là où on s'est arrêté. L'écran reste allumé pendant l'écoute.
+- Fichier audio : bouton « ⬇ Fichier audio » dans le lecteur, une voix française gratuite fabrique un MP3 sur l'appareil (voir voix/LISEZMOI.md).

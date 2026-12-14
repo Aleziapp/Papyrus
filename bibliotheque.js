@@ -82,7 +82,17 @@ const Bibliotheque = (() => {
     } catch (e) {}
   }
 
+  // Écoute : phrase atteinte, gardée à part de la page lue
+  async function memoriserEcoute(id, phrase, pourcent) {
+    try {
+      const f = await action('readonly', s => s.get(id));
+      if (!f) return;
+      f.ecoute = { phrase, pourcent }; f.majLe = Date.now();
+      await action('readwrite', s => s.put(f));
+    } catch (e) {}
+  }
+
   async function retirer(id) { try { await action('readwrite', s => s.delete(id)); } catch (e) {} }
 
-  return { ajouter, lister, memoriser, retirer };
+  return { ajouter, lister, memoriser, memoriserEcoute, retirer };
 })();
