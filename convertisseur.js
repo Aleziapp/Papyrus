@@ -23,7 +23,7 @@ async function estUnLivre(pdf) {
 // Transforme le texte d'une page en lignes (mots regroupés par hauteur).
 function lignesDeLaPage(contenu, styleDe) {
   const morceaux = contenu.items
-    .map(it => Object.assign({}, it, { str: (it.str || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u00AD]/g, '') }))
+    .map(it => Object.assign({}, it, { str: (it.str || '').replace(/\u0002/g, '\u2011').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u00AD]/g, '') }))
     .filter(it => it.str.length)
     .map(it => ({ s: it.str, x: it.transform[4], y: it.transform[5],
                   t: Math.hypot(it.transform[2], it.transform[3]) || it.height, l: it.width,
@@ -134,12 +134,17 @@ async function livreEnZip(pdf, zip, manifeste, ordre) {
         nouveau = courte || retrait || ecart || tresCourte || liste || changeDeStyle;
       }
       if (nouveau) { courant = { type: 'p', texte: l.texte, html: l.html }; blocs.push(courant); }
-      else if (/\p{L}-$/u.test(courant.html) && /^\p{Ll}/u.test(l.texte)) {
+      else if (/\u2011$/.test(courant.html)) {             // vrai trait d'union en fin de ligne : on recolle sans espace
+        courant.texte += l.texte; courant.html += l.html;
+      } else if (/\p{L}-$/u.test(courant.html) && /^\p{Ll}/u.test(l.texte)) {
         courant.texte = courant.texte.slice(0, -1) + l.texte; courant.html = courant.html.slice(0, -1) + l.html;
       } else { courant.texte += ' ' + l.texte; courant.html += ' ' + l.html; }
       precedente = l;
     });
   }
+
+  // Certains PDF codent le trait d'union avec un caractère spécial : on remet un vrai « - »
+  for (const b of blocs) { b.texte = b.texte.replace(/\u2011/g, '-'); if (b.html) b.html = b.html.replace(/\u2011/g, '-'); }
 
   // Découpe en plusieurs fichiers : un nouveau à chaque titre, ou tous les ~60 000 caractères
   const fichiers = [];
