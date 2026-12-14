@@ -54,6 +54,7 @@ const Ecouteur = (() => {
 `;
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   const echap = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const FABRICATION = 0.6;          // vitesse de fabrication du MP3 par rapport à l'écoute (mesurée)
   const VITESSES = [0.75, 1, 1.25, 1.5, 1.75, 2];
   const SIGNES_PAR_SECONDE = 15;   // vitesse de lecture moyenne d'une voix, pour estimer le temps restant
   let E = null;
@@ -383,7 +384,7 @@ const Ecouteur = (() => {
     const v = el('div', 'ec-voile'), f = el('div', 'ec-fen');
     const ch = E.livre.chapitres, cEnCours = E.livre.phrases[E.idx].c;
     f.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Télécharger en audio</b><button class="ec-b x" type="button">✕</button></div>
-<p class="info">Une voix française gratuite lit le livre et en fait un fichier MP3, directement sur votre appareil : rien n'est envoyé sur internet. La première fois, Papyrus charge la voix (environ 58 Mo).</p>
+<p class="info">Une voix française gratuite lit le livre et en fait un fichier MP3, directement sur votre appareil : rien n'est envoyé sur internet. La première fois, Papyrus charge la voix (environ 200 Mo, de préférence en Wi-Fi).</p>
 <div class="liens"><button type="button" class="tout">Tout cocher</button><span style="color:#c3cbe0">·</span><button type="button" class="rien">Tout décocher</button></div>
 <div class="liste"></div>
 <p class="info resume" style="margin-top:10px"></p>
@@ -398,7 +399,7 @@ const Ecouteur = (() => {
     const choisis = () => cases.map((x, i) => x.checked ? i : -1).filter(i => i >= 0);
     const resume = () => {
       const c = choisis(), s = c.reduce((n, i) => n + lettresDu(i), 0) / SIGNES_PAR_SECONDE;
-      f.querySelector('.resume').innerHTML = c.length ? `${c.length} chapitre${c.length > 1 ? 's' : ''} · environ <b>${duree(s)}</b> d'écoute. Fabrication : compter à peu près ${duree(s / 5)} sur un téléphone récent, écran allumé.` : 'Cochez au moins un chapitre.';
+      f.querySelector('.resume').innerHTML = c.length ? `${c.length} chapitre${c.length > 1 ? 's' : ''} · environ <b>${duree(s)}</b> d'écoute. Fabrication : compter à peu près ${duree(s / FABRICATION)} sur un téléphone récent, écran allumé.` : 'Cochez au moins un chapitre.';
       f.querySelector('.go').disabled = !c.length;
     };
     cases.forEach(x => x.onchange = resume);
@@ -414,7 +415,7 @@ const Ecouteur = (() => {
     const P = E.livre.phrases, ch = E.livre.chapitres;
     const chapitres = choix.map(c => {
       const fin = c + 1 < ch.length ? ch[c + 1].debut : P.length;
-      const phrases = []; for (let k = ch[c].debut; k < fin; k++) if (/[\p{L}\p{N}]/u.test(P[k].t)) phrases.push(P[k].t);
+      const phrases = []; for (let k = ch[c].debut; k < fin; k++) if (/[\p{L}\p{N}]/u.test(P[k].t)) phrases.push({ t: P[k].t, finParagraphe: k + 1 >= fin || P[k + 1].p !== P[k].p });
       return { titre: ch[c].titre, phrases };
     });
     f.innerHTML = `<b style="font-size:18px">Fabrication du fichier audio</b>
@@ -422,7 +423,7 @@ const Ecouteur = (() => {
 <div class="prog"><i></i></div><div class="etat"><span class="pc">0 %</span><span class="rest"></span></div>
 <p class="info" style="margin-top:12px">Gardez Papyrus ouvert et l'écran allumé. Vous pouvez fermer cette fenêtre : la fabrication continue, et le bouton « ⬇ Fichier audio » la rouvre.</p>
 <button class="grand doux cacher" type="button">Fermer la fenêtre</button><button class="grand doux stop" type="button" style="color:#c62f34">Arrêter</button>`;
-    const w = new Worker(new URL('voix/voix-worker.js', location.href));
+    const w = new Worker(new URL('voix/st/voix-worker.mjs', location.href), { type: 'module' });
     E.mp3 = { voile: v, w };
     garderEcranAllume();
     const q = s => f.querySelector(s);
@@ -431,7 +432,9 @@ const Ecouteur = (() => {
     q('.stop').onclick = () => { finir(); v.remove(); toast('Fabrication arrêtée'); };
     w.onmessage = ({ data }) => {
       if (!E) return w.terminate();
-      if (data.type === 'progression') {
+      if (data.type === 'chargement') {
+        q('.etape').textContent = `Chargement de la voix… ${Math.round(data.fait / data.total * 100)} %`;
+      } else if (data.type === 'progression') {
         const pc = data.fait / data.total;
         q('.prog i').style.width = (pc * 100).toFixed(1) + '%';
         q('.pc').textContent = Math.floor(pc * 100) + ' %';
@@ -456,7 +459,7 @@ const Ecouteur = (() => {
       }
     };
     w.onerror = e => w.onmessage({ data: { type: 'erreur', message: e.message || 'erreur inconnue' } });
-    w.postMessage({ type: 'fabriquer', base: new URL('voix/', location.href).href, vitesse: 1, chapitres });
+    w.postMessage({ type: 'fabriquer', base: new URL('voix/st/', location.href).href, chapitres });
   }
 
   function fermer() {

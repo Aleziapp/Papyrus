@@ -1,0 +1,125 @@
+// Papyrus : fabrique un fichier MP3 à partir des phrases d'un livre, avec la voix
+// française « F5 » de Supertonic 3 (Supertone, licence MIT), qui tourne dans l'appareil
+// grâce à sherpa-onnx. Rien n'est envoyé sur internet : tout est calculé ici.
+import createSherpaModule from './sherpa-runtime.js';
+import { createOfflineTts } from './sherpa-api.js';
+import { Mp3Encoder } from './lamejs.mjs';
+
+const VOIX = 4;              // F5 : voix de femme grave et posée (choisie par Zineb)
+const VITESSE = 0.85;        // lecture plus lente, façon livre audio
+const ETAPES = 8;           // qualité du calcul (plus = plus beau, plus lent)
+const PAUSE_PHRASE = 0.45;   // silence entre deux phrases, en secondes
+const PAUSE_PARAGRAPHE = 1.05;
+const PAUSE_CHAPITRE = 2.0;
+const DEBIT_KBPS = 48;
+
+// Fichiers du modèle, publiés en morceaux base64 (voir preparer-publication.sh)
+const FICHIERS = {
+  'duration_predictor.onnx': 1, 'text_encoder.onnx': 3, 'vector_estimator.onnx': 5,
+  'vocoder.onnx': 2, 'tts.json': 1, 'unicode_indexer.bin': 1, 'voice.bin': 1,
+};
+
+let tts = null;
+let arret = false;
+
+async function charger(base, nom, Module, progres) {
+  const parts = [];
+  for (let k = 0; k < FICHIERS[nom]; k++) {
+    const r = await fetch(base + 'modele/' + nom + '.' + k + '.b64.txt');
+    if (!r.ok) throw new Error('voix introuvable (' + nom + ')');
+    parts.push(await r.text());
+    progres();
+  }
+  const bin = atob(parts.join(''));
+  parts.length = 0;
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  Module.FS.writeFile('/voix/' + nom, out);
+}
+
+async function initialiser(base) {
+  if (tts) return;
+  const Module = await createSherpaModule({ print: () => {}, printErr: () => {} });
+  Module.FS.mkdirTree('/voix');
+  const total = Object.values(FICHIERS).reduce((a, b) => a + b, 0);
+  let fait = 0;
+  const progres = () => postMessage({ type: 'chargement', fait: ++fait, total });
+  for (const nom of Object.keys(FICHIERS)) await charger(base, nom, Module, progres);
+  const at = n => '/voix/' + n;
+  tts = createOfflineTts(Module, {
+    offlineTtsModelConfig: {
+      numThreads: 1, debug: 0, provider: 'cpu',
+      offlineTtsSupertonicModelConfig: {
+        durationPredictor: at('duration_predictor.onnx'), textEncoder: at('text_encoder.onnx'),
+        vectorEstimator: at('vector_estimator.onnx'), vocoder: at('vocoder.onnx'),
+        ttsJson: at('tts.json'), unicodeIndexer: at('unicode_indexer.bin'), voiceStyle: at('voice.bin'),
+      },
+    },
+    ruleFsts: '', ruleFars: '', maxNumSentences: 1,
+  });
+  // Le moteur a tout lu : on libère les copies pour épargner la mémoire du téléphone.
+  for (const nom of Object.keys(FICHIERS)) { try { Module.FS.unlink(at(nom)); } catch (e) { } }
+}
+
+// 44,1 kHz -> 22,05 kHz (moyenne de deux échantillons) puis entiers 16 bits
+function versEntiers(pcm) {
+  const n = pcm.length >> 1, out = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const v = (pcm[2 * i] + pcm[2 * i + 1]) / 2;
+    out[i] = v >= 1 ? 32767 : v <= -1 ? -32768 : (v * 32767) | 0;
+  }
+  return out;
+}
+
+// chapitres : [{ titre, phrases: [{ t, finParagraphe }] }]
+async function fabriquer({ chapitres }) {
+  const taux = 22050;
+  const enc = new Mp3Encoder(1, taux, DEBIT_KBPS);
+  const morceaux = [];
+  const encoder = (pcm16) => {
+    for (let i = 0; i < pcm16.length; i += 1152 * 20) {
+      const b = enc.encodeBuffer(pcm16.subarray(i, i + 1152 * 20));
+      if (b.length) morceaux.push(new Uint8Array(b));
+    }
+  };
+  const silence = (s) => encoder(new Int16Array(Math.round(s * taux)));
+  const total = chapitres.reduce((n, c) => n + c.phrases.length, 0);
+  let fait = 0, secondes = 0;
+  const debut = Date.now();
+  for (let c = 0; c < chapitres.length; c++) {
+    if (c > 0) { silence(PAUSE_CHAPITRE); secondes += PAUSE_CHAPITRE; }
+    for (const ph of chapitres[c].phrases) {
+      if (arret) return null;
+      const texte = typeof ph === 'string' ? ph : ph.t;
+      const audio = tts.generateWithConfig(texte, { sid: VOIX, speed: VITESSE, numSteps: ETAPES, extra: { lang: 'fr' } });
+      const pcm16 = versEntiers(audio.samples);
+      encoder(pcm16);
+      const pause = ph.finParagraphe ? PAUSE_PARAGRAPHE : PAUSE_PHRASE;
+      silence(pause);
+      secondes += pcm16.length / taux + pause;
+      fait++;
+      postMessage({ type: 'progression', fait, total, chapitre: c, secondes, ecoule: (Date.now() - debut) / 1000 });
+      if (fait % 4 === 0) await new Promise(r => setTimeout(r, 0)); // laisse passer « Arrêter »
+    }
+  }
+  const fin = enc.flush();
+  if (fin.length) morceaux.push(new Uint8Array(fin));
+  return { morceaux, secondes };
+}
+
+onmessage = async ({ data }) => {
+  try {
+    if (data.type === 'fabriquer') {
+      arret = false;
+      await initialiser(data.base);
+      const res = await fabriquer(data);
+      if (!res) return postMessage({ type: 'arrete' });
+      postMessage({ type: 'termine', morceaux: res.morceaux, secondes: res.secondes },
+        res.morceaux.map(m => m.buffer));
+    } else if (data.type === 'arreter') {
+      arret = true;
+    }
+  } catch (e) {
+    postMessage({ type: 'erreur', message: String(e && e.message || e) });
+  }
+};
