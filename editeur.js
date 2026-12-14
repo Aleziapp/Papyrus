@@ -31,7 +31,7 @@ const Editeur = (() => {
 .ed-corr{position:absolute;background:#fff;color:#111;outline:none;white-space:pre-wrap;overflow-wrap:break-word;text-align:left;cursor:text}
 .ed-corr.serif{font-family:"Times New Roman",Times,"Liberation Serif",serif}
 .ed-corr.sans,.ed-obj.txt{font-family:Helvetica,Arial,"Liberation Sans",sans-serif}
-.ed-corr[contenteditable=true]{box-shadow:0 0 0 2px #2457d6;background:#f7f9ff}
+.ed-corr[contenteditable=true]{box-shadow:0 0 0 2px #2457d6}
 .ed-obj{position:absolute;cursor:move;touch-action:none}
 .ed-obj.sel{outline:2px dashed #2457d6;outline-offset:3px}
 .ed-obj.txt{white-space:pre;color:#1c2a4e;line-height:1.25;min-width:1em}
@@ -298,7 +298,9 @@ const Editeur = (() => {
           return it.st.g && it.st.i ? `<b><i>${t}</i></b>` : it.st.g ? `<b>${t}</b>` : it.st.i ? `<i>${t}</i>` : t;
         }).join('').replace(/<\/b>(\s*)<b>/g, '$1').replace(/<\/i>(\s*)<i>/g, '$1');
         if (i === 0) { html = lh; texte = l.texte; return; }
-        if (/\p{L}-$/u.test(texte) && /^\p{Ll}/u.test(l.texte)) { html = html.replace(/-(<\/[bi]>)*$/, '$1') + lh; texte = texte.slice(0, -1) + l.texte; }
+        const prec = ls[i - 1];
+        if (prec.x1 < b.x1 - b.taille * 2.5) { html += '<br>' + lh; texte += '\n' + l.texte; }   // ligne courte : on garde le retour à la ligne
+        else if (/\p{L}-$/u.test(texte) && /^\p{Ll}/u.test(l.texte)) { html = html.replace(/-(<\/[bi]>)*$/, '$1') + lh; texte = texte.slice(0, -1) + l.texte; }
         else { html += ' ' + lh; texte += ' ' + l.texte; }
       });
       const serifs = ls.flatMap(l => l.items).filter(i => i.st && i.s.trim());
@@ -333,8 +335,8 @@ const Editeur = (() => {
     if (!pg.rendu || !c.width) return res;
     try {
       const k = c.width / pg.vp.width, ctx = c.getContext('2d', { willReadFrequently: true });
-      const X = Math.max(0, Math.floor((x - 3) * k)), Y = Math.max(0, Math.floor((y - 3) * k));
-      const W = Math.min(c.width - X, Math.ceil((w + 6) * k)), H = Math.min(c.height - Y, Math.ceil((h + 6) * k));
+      const X = Math.max(0, Math.floor(x * k)), Y = Math.max(0, Math.floor(y * k));
+      const W = Math.min(c.width - X, Math.ceil(w * k)), H = Math.min(c.height - Y, Math.ceil(h * k));
       if (W < 2 || H < 2) return res;
       const d = ctx.getImageData(X, Y, W, H).data;
       const px = (i, j) => { const o = (j * W + i) * 4; return [d[o], d[o + 1], d[o + 2]]; };
@@ -343,10 +345,10 @@ const Editeur = (() => {
         for (const c of liste) { const q = c.map(v => v >> 3).join(','); const v = (n.get(q) || 0) + 1; n.set(q, v); if (v > bn) { bn = v; best = c; } }
         return best;
       };
-      const bord = [];
-      for (let i = 0; i < W; i += 2) { bord.push(px(i, 0), px(i, H - 1)); }
-      for (let j = 0; j < H; j += 2) { bord.push(px(0, j), px(W - 1, j)); }
-      res.fond = plusFrequente(bord) || res.fond;
+      // Le fond est la couleur la plus présente DANS la zone (les lettres n'en occupent qu'une petite partie)
+      const tous = [];
+      for (let j = 0; j < H; j += 2) for (let i = 0; i < W; i += 2) tous.push(px(i, j));
+      res.fond = plusFrequente(tous) || res.fond;
       const dist = c => Math.abs(c[0] - res.fond[0]) + Math.abs(c[1] - res.fond[1]) + Math.abs(c[2] - res.fond[2]);
       const loin = [];
       for (let j = 2; j < H - 2; j += 2) for (let i = 2; i < W - 2; i += 2) { const c = px(i, j); if (dist(c) > 200) loin.push(c); }
