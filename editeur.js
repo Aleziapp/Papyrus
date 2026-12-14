@@ -326,10 +326,41 @@ const Editeur = (() => {
     }
   }
 
+  // Couleur du fond autour d'une zone, et couleur des lettres dedans (lues sur la page affichée)
+  function couleursDe(pg, x, y, w, h) {
+    const c = pg.div.querySelector('canvas');
+    const res = { fond: [255, 255, 255], encre: [17, 17, 17] };
+    if (!pg.rendu || !c.width) return res;
+    try {
+      const k = c.width / pg.vp.width, ctx = c.getContext('2d', { willReadFrequently: true });
+      const X = Math.max(0, Math.floor((x - 3) * k)), Y = Math.max(0, Math.floor((y - 3) * k));
+      const W = Math.min(c.width - X, Math.ceil((w + 6) * k)), H = Math.min(c.height - Y, Math.ceil((h + 6) * k));
+      if (W < 2 || H < 2) return res;
+      const d = ctx.getImageData(X, Y, W, H).data;
+      const px = (i, j) => { const o = (j * W + i) * 4; return [d[o], d[o + 1], d[o + 2]]; };
+      const plusFrequente = liste => {
+        const n = new Map(); let best = null, bn = 0;
+        for (const c of liste) { const q = c.map(v => v >> 3).join(','); const v = (n.get(q) || 0) + 1; n.set(q, v); if (v > bn) { bn = v; best = c; } }
+        return best;
+      };
+      const bord = [];
+      for (let i = 0; i < W; i += 2) { bord.push(px(i, 0), px(i, H - 1)); }
+      for (let j = 0; j < H; j += 2) { bord.push(px(0, j), px(W - 1, j)); }
+      res.fond = plusFrequente(bord) || res.fond;
+      const dist = c => Math.abs(c[0] - res.fond[0]) + Math.abs(c[1] - res.fond[1]) + Math.abs(c[2] - res.fond[2]);
+      const loin = [];
+      for (let j = 2; j < H - 2; j += 2) for (let i = 2; i < W - 2; i += 2) { const c = px(i, j); if (dist(c) > 200) loin.push(c); }
+      if (loin.length > 10) { loin.sort((a, b) => dist(b) - dist(a)); res.encre = plusFrequente(loin.slice(0, Math.max(10, loin.length >> 2))); }
+    } catch (e) { }
+    return res;
+  }
+  const css = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+
   function corriger(pg, b) {
     finEdition();
+    const coul = couleursDe(pg, b.x, b.y, b.w, b.h);
     memo();
-    R.corrections[pg.n + ':' + b.k] = { page: pg.n, k: b.k, x: b.x, y: b.y, w: b.w, h: b.h, taille: b.taille, interligne: b.interligne, n: b.n, serif: b.serif, html: b.html, htmlOrigine: b.html, origine: b.texte };
+    R.corrections[pg.n + ':' + b.k] = { page: pg.n, k: b.k, x: b.x, y: b.y, w: b.w, h: b.h, taille: b.taille, interligne: b.interligne, n: b.n, serif: b.serif, html: b.html, htmlOrigine: b.html, origine: b.texte, fond: coul.fond, encre: coul.encre };
     dessinerCalque(pg);
     afficherBlocs(pg);
     const d = pg.calque.querySelector(`.ed-corr[data-cle="${pg.n}:${b.k}"]`);
@@ -346,7 +377,8 @@ const Editeur = (() => {
       d.dataset.cle = cle;
       Object.assign(d.style, {
         left: c.x / W * 100 + '%', top: c.y / H * 100 + '%', width: c.w / W * 100 + '%', minHeight: c.h / H * 100 + '%',
-        fontSize: c.taille * (c.ajust || 1) / W * 100 + 'cqw', lineHeight: c.interligne
+        fontSize: c.taille * (c.ajust || 1) / W * 100 + 'cqw', lineHeight: c.interligne,
+        background: c.fond ? css(c.fond) : '#fff', color: c.encre ? css(c.encre) : '#111'
       });
       d.addEventListener('click', e => { e.stopPropagation(); if (R.mode === 'texte' || R.edition !== d) editer(d); });
       pg.calque.appendChild(d);
@@ -359,6 +391,7 @@ const Editeur = (() => {
     const d = el('div', 'ed-obj ' + o.type);
     d.dataset.id = o.id;
     if (o.type === 'txt') { d.innerHTML = o.html; d.style.fontSize = o.taille / W * 100 + 'cqw'; }
+    if (o.type === 'blanc' && o.fond) d.style.background = css(o.fond);
     if (o.type === 'image' || o.type === 'signature') d.innerHTML = `<img src="${o.src}" alt="">`;
     d.insertAdjacentHTML('beforeend', '<span class="poignee" contenteditable="false"></span><span class="x" contenteditable="false">✕</span>');
     Object.assign(d.style, { left: o.x / W * 100 + '%', top: o.y / H * 100 + '%' });
@@ -448,8 +481,10 @@ const Editeur = (() => {
         const up = () => {
           removeEventListener('pointermove', mv); removeEventListener('pointerup', up); t.remove();
           if (Math.abs(x2 - x) < 3 || Math.abs(y2 - y) < 3) return;
+          const zone = { x: Math.min(x, x2), y: Math.min(y, y2), w: Math.abs(x2 - x), h: Math.abs(y2 - y) };
+          const fond = R.mode === 'effacer' ? couleursDe(pg, zone.x, zone.y, zone.w, zone.h).fond : null;
           memo();
-          R.objets.push({ id: R.idSuivant++, page: pg.n, type: R.mode === 'effacer' ? 'blanc' : 'surl', x: Math.min(x, x2), y: Math.min(y, y2), w: Math.abs(x2 - x), h: Math.abs(y2 - y) });
+          R.objets.push(Object.assign({ id: R.idSuivant++, page: pg.n, type: R.mode === 'effacer' ? 'blanc' : 'surl', fond }, zone));
           dessinerCalque(pg);
         };
         addEventListener('pointermove', mv); addEventListener('pointerup', up);
@@ -705,13 +740,13 @@ ${memoire ? `<button type="button" class="ed-btn sec reutil" style="width:100%;m
       };
       // 2. Fond blanc sous les paragraphes corrigés, puis le nouveau texte
       for (const c of corr) {
-        rect(c.x - 1, c.y - 1, c.w + 2, c.h + 2, { color: L.rgb(1, 1, 1) });
+        rect(c.x - 1, c.y - 1, c.w + 2, c.h + 2, { color: rgb(c.fond) });
         const runs = c.runs || [{ t: c.texte || '' }];
         await ecrire(page, runs, c.x, c.y, c.w + 1, c.taille * (c.ajust || 1), c.interligne, c.serif, police, vers, rot);
       }
       // 3. Objets ajoutés, dans l'ordre où ils ont été posés
       for (const o of objs) {
-        if (o.type === 'blanc') rect(o.x, o.y, o.w, o.h, { color: L.rgb(1, 1, 1) });
+        if (o.type === 'blanc') rect(o.x, o.y, o.w, o.h, { color: rgb(o.fond) });
         else if (o.type === 'surl') rect(o.x, o.y, o.w, o.h, { color: L.rgb(1, 0.89, 0), opacity: 0.4, blendMode: L.BlendMode.Multiply });
         else if (o.type === 'txt' && o.runs) await ecrire(page, o.runs, o.x, o.y + 2, (o.w || 200) * 1.08 + 4, o.taille, 1.25, false, police, vers, rot, 4);
         else if (o.type === 'image' || o.type === 'signature') {
@@ -781,6 +816,7 @@ ${memoire ? `<button type="button" class="ed-btn sec reutil" style="width:100%;m
       haut += hl;
     }
   }
+  function rgb(c) { return c ? PDFLib.rgb(c[0] / 255, c[1] / 255, c[2] / 255) : PDFLib.rgb(1, 1, 1); }
   function couleur(css) {
     const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(css || '');
     return m ? PDFLib.rgb(m[1] / 255, m[2] / 255, m[3] / 255) : PDFLib.rgb(0.07, 0.07, 0.07);
