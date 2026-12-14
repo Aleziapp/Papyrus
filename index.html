@@ -93,6 +93,15 @@ footer .nom{font-size:16px}
 section h2.gauche{text-align:left}
 [hidden]{display:none!important}
 @media (hover:none){.indice{display:none}}
+.onglets{background:var(--blanc);border-bottom:1px solid var(--gris2)}
+.onglets .cadre{display:flex;gap:6px;padding-top:8px;padding-bottom:10px}
+.onglets button{flex:1;border:0;background:none;font:inherit;padding:9px 0;border-radius:12px;font-weight:700;font-size:15px;color:var(--doux);cursor:pointer}
+.onglets button.on{background:var(--bleu2);color:var(--bleu)}
+.onglets .nv{display:inline-block;background:var(--rouge);color:#fff;font-size:10px;padding:1px 6px;border-radius:99px;margin-left:5px;vertical-align:2px}
+.capacites{list-style:none;padding:0;margin:6px 0 0;text-align:left}
+.capacites li{display:flex;gap:12px;align-items:flex-start;margin:12px 0;font-size:15px}
+.capacites i{width:30px;height:30px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-style:normal;flex:none;background:var(--bleu2);color:var(--bleu)}
+.capacites i.lim{background:#fff3dc;color:#b7791f}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -116,6 +125,12 @@ section h2.gauche{text-align:left}
 </defs></svg>
 
 <header><div class="cadre"><svg width="36" height="36" aria-hidden="true"><use href="#logo"/></svg><span class="nom">Papyrus</span><button class="retour" id="retour" type="button" hidden>‹ Convertir</button></div></header>
+
+<nav class="onglets" aria-label="Sections"><div class="cadre">
+  <button type="button" data-onglet="accueil" class="on">Convertir</button>
+  <button type="button" data-onglet="bibliotheque">Lire</button>
+  <button type="button" data-onglet="modifier">Modifier<span class="nv">nouveau</span></button>
+</div></nav>
 
 <main class="cadre" aria-live="polite">
   <!-- Accueil -->
@@ -176,6 +191,36 @@ section h2.gauche{text-align:left}
     </section>
   </div>
 
+  <!-- Modifier un PDF -->
+  <div id="vue-modifier" hidden>
+    <div class="hero">
+      <span class="pastille">Nouveau</span>
+      <h1>Modifiez votre <em>PDF</em> comme un document Word</h1>
+      <p>Corrigez le texte, ajoutez des mots, des images, et signez.</p>
+      <div class="depot">
+        <label class="btn" for="pdf-modif"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg>Choisir un PDF à modifier</label>
+        <input type="file" id="pdf-modif" accept="application/pdf,.pdf" hidden>
+        <small>Votre PDF d'origine n'est jamais changé</small>
+      </div>
+    </div>
+    <section>
+      <div class="carte" style="text-align:left">
+        <b>Ce que vous pouvez faire</b>
+        <ul class="capacites">
+          <li><i>✎</i><span><b>Corriger le texte</b> : touchez un paragraphe, supprimez ou ajoutez des mots.</span></li>
+          <li><i>T</i><span><b>Ajouter du texte</b> n'importe où, en gras, en couleur, plus grand.</span></li>
+          <li><i>🖼</i><span><b>Ajouter une image</b> : photo, logo, tampon.</span></li>
+          <li><i>✍</i><span><b>Signer</b> au doigt, à la souris ou en tapant votre nom.</span></li>
+          <li><i>⌫</i><span><b>Effacer</b> une zone et <b>surligner</b> un passage.</span></li>
+          <li><i class="lim">!</i><span class="petit">Un texte corrigé peut avoir une police un peu différente de l'original. La signature est une signature électronique simple, pas une signature certifiée.</span></li>
+        </ul>
+      </div>
+    </section>
+    <section>
+      <div class="astuce"><i>i</i><div><b>Votre PDF reste sur cet appareil.</b> Rien n'est envoyé sur Internet.</div></div>
+    </section>
+  </div>
+
   <!-- Conversion en cours -->
   <div id="vue-travail" hidden>
     <div class="titre-ecran"><h1>Votre livre se prépare…</h1></div>
@@ -227,15 +272,19 @@ section h2.gauche{text-align:left}
 <script src="convertisseur.js"></script>
 <script src="bibliotheque.js"></script>
 <script src="lecteur.js"></script>
+<script src="lib/pdf-lib.min.js"></script>
+<script src="editeur.js"></script>
 <script>
 {
   const $ = id => document.getElementById(id);
-  const vues = ['accueil', 'bibliotheque', 'travail', 'fin', 'erreur'];
+  const vues = ['accueil', 'bibliotheque', 'modifier', 'travail', 'fin', 'erreur'];
   let resultat = null, urlCouv = null, etapeActuelle = 0, derniereLigne = '';
 
   function montrer(vue) {
     vues.forEach(v => $('vue-' + v).hidden = v !== vue);
-    $('retour').hidden = vue !== 'bibliotheque';
+    $('retour').hidden = true;
+    const onglet = vue === 'bibliotheque' || vue === 'modifier' ? vue : 'accueil';
+    document.querySelectorAll('[data-onglet]').forEach(b => b.classList.toggle('on', b.dataset.onglet === onglet));
     if (vue === 'bibliotheque') etagere();
     window.scrollTo(0, 0);
   }
@@ -309,17 +358,20 @@ section h2.gauche{text-align:left}
   // Enregistrer : dans une page Claude via Claude, sinon téléchargement classique
   async function enregistrer() {
     if (!resultat) return;
+    enregistrerFichier(resultat.epub, resultat.nomFichier, () => $('fin-info').textContent = 'Enregistrement impossible ici.');
+  }
+  async function enregistrerFichier(blob, nom, siErreur) {
     if (window.claude && typeof window.claude.use === 'function') {
       const dl = await window.claude.use('downloads').catch(() => null);
       if (dl) {
-        try { await dl.save({ filename: resultat.nomFichier, data: resultat.epub }); }
-        catch (e) { if (e && e.code !== 'declined') $('fin-info').textContent = 'Enregistrement impossible ici.'; }
+        try { await dl.save({ filename: nom, data: blob }); }
+        catch (e) { if (e && e.code !== 'declined' && siErreur) siErreur(); }
         return;
       }
     }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(resultat.epub);
-    a.download = resultat.nomFichier;
+    a.href = URL.createObjectURL(blob);
+    a.download = nom;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
@@ -390,6 +442,22 @@ section h2.gauche{text-align:left}
   $('lire').addEventListener('click', () => resultat && lireFichier(resultat.epub, resultat.nomFichier, false));
   $('epub').addEventListener('change', e => { if (e.target.files[0]) lireFichier(e.target.files[0], e.target.files[0].name, true); e.target.value = ''; });
   $('vers-biblio').addEventListener('click', () => montrer('bibliotheque'));
+  document.querySelectorAll('[data-onglet]').forEach(b => b.addEventListener('click', () => b.dataset.onglet === 'accueil' ? accueil() : montrer(b.dataset.onglet)));
+  $('pdf-modif').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      await Editeur.ouvrir(f, {
+        enregistrer: (blob, nom) => enregistrerFichier(blob, nom),
+        convertir: fichier => lancer(fichier)
+      });
+    } catch (err) {
+      console.error(err);
+      Editeur.fermer();
+      $('erreur-texte').textContent = /password|encrypt/i.test(err.message || '') ? 'Ce PDF est protégé par un mot de passe.' : 'Le PDF n\'a pas pu être ouvert. (' + (err.message || err) + ')';
+      montrer('erreur');
+    }
+  });
   $('retour').addEventListener('click', accueil);
   $('encore').addEventListener('click', accueil);
   $('reessayer').addEventListener('click', accueil);
