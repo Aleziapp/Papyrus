@@ -95,7 +95,8 @@ section h2.gauche{text-align:left}
 @media (hover:none){.indice{display:none}}
 .onglets{background:var(--blanc);border-bottom:1px solid var(--gris2)}
 .onglets .cadre{display:flex;gap:6px;padding-top:8px;padding-bottom:10px}
-.onglets button{flex:1;border:0;background:none;font:inherit;padding:9px 0;border-radius:12px;font-weight:700;font-size:15px;color:var(--doux);cursor:pointer}
+.onglets button{flex:1;border:0;background:none;font:inherit;padding:9px 0;border-radius:12px;font-weight:700;font-size:15px;color:var(--doux);cursor:pointer;white-space:nowrap}
+@media (max-width:420px){.onglets .cadre{gap:2px}.onglets button{font-size:14px}.onglets .nv{display:none}}
 .onglets button.on{background:var(--bleu2);color:var(--bleu)}
 .onglets .nv{display:inline-block;background:var(--rouge);color:#fff;font-size:10px;padding:1px 6px;border-radius:99px;margin-left:5px;vertical-align:2px}
 .capacites{list-style:none;padding:0;margin:6px 0 0;text-align:left}
@@ -129,7 +130,8 @@ section h2.gauche{text-align:left}
 <nav class="onglets" aria-label="Sections"><div class="cadre">
   <button type="button" data-onglet="accueil" class="on">Convertir</button>
   <button type="button" data-onglet="bibliotheque">Lire</button>
-  <button type="button" data-onglet="modifier">Modifier<span class="nv">nouveau</span></button>
+  <button type="button" data-onglet="ecouter">Écouter<span class="nv">nouveau</span></button>
+  <button type="button" data-onglet="modifier">Modifier</button>
 </div></nav>
 
 <main class="cadre" aria-live="polite">
@@ -191,6 +193,35 @@ section h2.gauche{text-align:left}
     </section>
   </div>
 
+  <!-- Écouter un livre -->
+  <div id="vue-ecouter" hidden>
+    <div class="hero">
+      <span class="pastille">Nouveau</span>
+      <h1>Écoutez vos livres, <em>à voix haute</em></h1>
+      <p>Ouvrez un EPUB, ou convertissez un PDF, puis laissez la voix vous lire l'histoire.</p>
+      <div class="depot">
+        <label class="btn" for="epub-ecoute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/></svg>Ouvrir un EPUB à écouter</label>
+        <input type="file" id="epub-ecoute" accept="application/epub+zip,.epub" hidden>
+        <small>Ou <button class="lien" id="ecoute-vers-conv" type="button" style="display:inline;margin:0;padding:0;font-size:inherit">convertissez d'abord un PDF</button></small>
+      </div>
+    </div>
+    <section id="bloc-ecoute">
+      <h2 class="gauche">Reprendre l'écoute</h2>
+      <div class="etagere" id="etagere-ecoute"></div>
+      <p class="vide-etagere" id="etagere-ecoute-vide" hidden>Vos livres apparaîtront ici dès que vous en aurez ouvert un.</p>
+    </section>
+    <section>
+      <div class="carte" style="text-align:left">
+        <b>Bon à savoir</b>
+        <ul class="capacites">
+          <li><i>🔒</i><span><b>Gratuit et privé</b> : c'est la voix de votre appareil qui lit. Rien n'est envoyé sur Internet.</span></li>
+          <li><i>✨</i><span><b>Voix plus naturelles sur iPhone</b> : Réglages › Accessibilité › Contenu énoncé › Voix › Français, puis téléchargez une voix « améliorée ».</span></li>
+          <li><i class="lim">!</i><span>Gardez Papyrus ouvert : Papyrus empêche l'écran de se mettre en veille pendant l'écoute, mais si vous verrouillez l'iPhone, la voix s'arrête.</span></li>
+        </ul>
+      </div>
+    </section>
+  </div>
+
   <!-- Modifier un PDF -->
   <div id="vue-modifier" hidden>
     <div class="hero">
@@ -248,8 +279,9 @@ section h2.gauche{text-align:left}
       <button class="btn" id="ajouter" type="button">Ajouter à Livres</button>
       <div class="duo">
         <button class="sec" id="lire" type="button">Lire ici</button>
-        <button class="sec" id="telecharger" type="button">Enregistrer</button>
+        <button class="sec" id="ecouter" type="button" style="color:var(--rouge);border-color:var(--rouge2);background:var(--rouge2)">🎧 Écouter</button>
       </div>
+      <button class="sec" id="telecharger" type="button" style="width:100%;margin-top:10px">Enregistrer l'EPUB</button>
       <button class="lien" id="encore" type="button">Convertir un autre PDF</button>
     </div>
   </div>
@@ -273,19 +305,21 @@ section h2.gauche{text-align:left}
 <script src="bibliotheque.js"></script>
 <script src="lecteur.js"></script>
 <script src="lib/pdf-lib.min.js"></script>
+<script src="ecouteur.js"></script>
 <script src="editeur.js"></script>
 <script>
 {
   const $ = id => document.getElementById(id);
-  const vues = ['accueil', 'bibliotheque', 'modifier', 'travail', 'fin', 'erreur'];
+  const vues = ['accueil', 'bibliotheque', 'ecouter', 'modifier', 'travail', 'fin', 'erreur'];
   let resultat = null, urlCouv = null, etapeActuelle = 0, derniereLigne = '';
 
   function montrer(vue) {
     vues.forEach(v => $('vue-' + v).hidden = v !== vue);
     $('retour').hidden = true;
-    const onglet = vue === 'bibliotheque' || vue === 'modifier' ? vue : 'accueil';
+    const onglet = ['bibliotheque', 'ecouter', 'modifier'].includes(vue) ? vue : 'accueil';
     document.querySelectorAll('[data-onglet]').forEach(b => b.classList.toggle('on', b.dataset.onglet === onglet));
     if (vue === 'bibliotheque') etagere();
+    if (vue === 'ecouter') etagere('ecoute');
     window.scrollTo(0, 0);
   }
 
@@ -389,16 +423,18 @@ section h2.gauche{text-align:left}
 
   // ---------- Bibliothèque et lecture ----------
   const urlsEtagere = [];
-  async function etagere() {
+  async function etagere(mode) {
+    const ecoute = mode === 'ecoute', sfx = ecoute ? '-ecoute' : '';
     urlsEtagere.splice(0).forEach(u => URL.revokeObjectURL(u));
     const livres = await Bibliotheque.lister();
-    $('bloc-etagere').hidden = livres === null;   // navigateur sans stockage : pas d'étagère
+    $(ecoute ? 'bloc-ecoute' : 'bloc-etagere').hidden = livres === null;   // navigateur sans stockage : pas d'étagère
     if (!livres) return;
-    $('etagere-vide').hidden = livres.length > 0;
-    $('etagere').replaceChildren(...livres.map(f => {
+    $('etagere' + sfx + '-vide').hidden = livres.length > 0;
+    $('etagere' + sfx).replaceChildren(...livres.map(f0 => {
+      const f = ecoute ? Object.assign({}, f0, { pourcent: (f0.ecoute && f0.ecoute.pourcent) || 0 }) : f0;
       const b = document.createElement('div');
       b.className = 'livre'; b.setAttribute('role', 'button'); b.tabIndex = 0;
-      b.setAttribute('aria-label', `Reprendre ${f.titre}, ${f.pourcent || 0} %`);
+      b.setAttribute('aria-label', `${ecoute ? 'Écouter' : 'Reprendre'} ${f.titre}, ${f.pourcent || 0} %`);
       let c;
       if (f.couverture) {
         c = new Image(); const u = URL.createObjectURL(f.couverture); urlsEtagere.push(u);
@@ -409,12 +445,12 @@ section h2.gauche{text-align:left}
       const prog = document.createElement('div'); prog.className = 'prog';
       const barre = document.createElement('i'); barre.style.width = (f.pourcent || 0) + '%'; prog.append(barre);
       const pc = document.createElement('span'); pc.className = 'pc';
-      pc.textContent = f.pourcent >= 99 ? 'Terminé' : (f.pourcent || 0) + ' %';
+      pc.textContent = (ecoute ? '🎧 ' : '') + (f.pourcent >= 99 ? 'Terminé' : (f.pourcent || 0) + ' %');
       const x = document.createElement('button'); x.className = 'retirer'; x.type = 'button'; x.textContent = '✕';
       x.setAttribute('aria-label', 'Retirer ' + f.titre + ' de l\'étagère');
-      x.addEventListener('click', async e => { e.stopPropagation(); await Bibliotheque.retirer(f.id); etagere(); });
+      x.addEventListener('click', async e => { e.stopPropagation(); await Bibliotheque.retirer(f.id); etagere(mode); });
       b.append(c, t, prog, pc, x);
-      const ouvrirFiche = () => Lecteur.ouvrir(f.epub, optionsLecture(f));
+      const ouvrirFiche = () => ecoute ? ecouterFiche(f0) : Lecteur.ouvrir(f.epub, optionsLecture(f));
       b.addEventListener('click', ouvrirFiche);
       b.addEventListener('keydown', e => { if (e.key === 'Enter') ouvrirFiche(); });
       return b;
@@ -427,6 +463,22 @@ section h2.gauche{text-align:left}
       quandPosition: (pos, pourcent) => { fiche.position = pos; fiche.pourcent = pourcent; Bibliotheque.memoriser(fiche.id, pos, pourcent); },
       quandFermeture: () => { if (!$('vue-bibliotheque').hidden) etagere(); }
     };
+  }
+
+  // ---------- Écoute ----------
+  let ecriture = Promise.resolve();
+  function ecouterFiche(fiche) {
+    return Ecouteur.ouvrir(fiche.epub, {
+      depart: fiche.ecoute ? fiche.ecoute.phrase : 0,
+      couverture: fiche.couverture,
+      quandPosition: (phrase, pourcent) => { fiche.ecoute = { phrase, pourcent }; ecriture = Bibliotheque.memoriserEcoute(fiche.id, phrase, pourcent); },
+      quandFermeture: () => ecriture.then(() => { if (!$('vue-ecouter').hidden) etagere('ecoute'); })
+    }).catch(err => { console.error(err); $('erreur-texte').textContent = 'Ce livre n\'a pas pu être ouvert pour l\'écoute. (' + (err.message || err) + ')'; montrer('erreur'); });
+  }
+  async function ecouterFichier(epub, nom) {
+    let fiche;
+    try { fiche = await Bibliotheque.ajouter(epub, nom); } catch (e) { console.error(e); }
+    ecouterFiche(fiche || { epub, id: null });
   }
 
   async function lireFichier(epub, nom, versBiblio) {
@@ -442,6 +494,9 @@ section h2.gauche{text-align:left}
   $('lire').addEventListener('click', () => resultat && lireFichier(resultat.epub, resultat.nomFichier, false));
   $('epub').addEventListener('change', e => { if (e.target.files[0]) lireFichier(e.target.files[0], e.target.files[0].name, true); e.target.value = ''; });
   $('vers-biblio').addEventListener('click', () => montrer('bibliotheque'));
+  $('ecouter').addEventListener('click', () => resultat && ecouterFichier(resultat.epub, resultat.nomFichier));
+  $('epub-ecoute').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) { etagere('ecoute'); ecouterFichier(f, f.name); } });
+  $('ecoute-vers-conv').addEventListener('click', accueil);
   document.querySelectorAll('[data-onglet]').forEach(b => b.addEventListener('click', () => b.dataset.onglet === 'accueil' ? accueil() : montrer(b.dataset.onglet)));
   $('pdf-modif').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = '';
