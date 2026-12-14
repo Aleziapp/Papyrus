@@ -1,4 +1,4 @@
-# TournePage : vos PDF deviennent de vrais livres
+# Papyrus : vos PDF deviennent de vrais livres
 
 Transforme un PDF en livre EPUB lisible dans l'app **Livres** d'Apple. L'outil choisit tout seul :
 
