@@ -1,3 +1,4 @@
 *.pdf
 *.epub
 .DS_Store
+*.b64.txt

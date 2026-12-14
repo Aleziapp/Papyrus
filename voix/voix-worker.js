@@ -15,22 +15,36 @@ let config = null;
 let arret = false;
 let maxId = 0;
 
+// Les gros fichiers sont publiés en texte base64 découpé en morceaux (voir preparer-publication.sh).
+const MORCEAUX = { 'fr-siwis-low.onnx': 2, 'piper_phonemize.data': 2 };
+async function charger(base, nom) {
+  const parts = [];
+  for (let k = 0; k < MORCEAUX[nom]; k++) {
+    const r = await fetch(base + nom + '.' + k + '.b64.txt');
+    if (!r.ok) throw new Error('voix introuvable (' + nom + ')');
+    parts.push(await r.text());
+  }
+  const bin = atob(parts.join(''));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
 async function initialiser(base) {
   if (session) return;
   ort.env.wasm.wasmPaths = base;
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.proxy = false;
-  const [rep, json] = await Promise.all([
-    fetch(base + 'fr-siwis-low.onnx'),
+  const [modele, json, donnees] = await Promise.all([
+    charger(base, 'fr-siwis-low.onnx'),
     fetch(base + 'fr-siwis-low.onnx.json').then(r => r.json()),
+    charger(base, 'piper_phonemize.data'),
   ]);
-  if (!rep.ok) throw new Error('voix introuvable');
   config = json;
   maxId = Math.max(...Object.values(json.phoneme_id_map).map(v => v[0]));
-  const modele = new Uint8Array(await rep.arrayBuffer());
   session = await ort.InferenceSession.create(modele, { executionProviders: ['wasm'] });
   phonemiseur = new self.PhonemiseurPiper({ basePath: base });
-  await phonemiseur.loadModule();
+  await phonemiseur.loadModule(null, URL.createObjectURL(new Blob([donnees])));
 }
 
 function phonemiser(texte) {
