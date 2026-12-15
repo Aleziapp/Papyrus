@@ -7,7 +7,8 @@ import { Mp3Encoder } from './lamejs.mjs';
 
 const VOIX = 4;              // F5 : voix de femme grave et posée (choisie par Zineb)
 const VITESSE = 1.2;         // lecture vive et fluide, comme on parle (choix de Zineb)
-const ETAPES = 8;            // qualité du calcul (plus = plus beau, plus lent)
+const ETAPES = 8;            // qualité pour l'écoute directe (rapide, pour éviter les attentes)
+const ETAPES_MP3 = 16;       // qualité « meilleure » pour les fichiers MP3 (choix de Zineb)
 const PAUSE_PARAGRAPHE = 0.5; // silence entre deux paragraphes, en secondes
 const PAUSE_CHAPITRE = 1.5;
 const DEBIT_KBPS = 48;
@@ -101,7 +102,7 @@ async function fabriquer({ chapitres }) {
     if (cours.length) paragraphes.push(cours);
     for (const para of paragraphes) {
       if (arret) return null;
-      const audio = tts.generateWithConfig(para.join(' '), { sid: VOIX, speed: VITESSE, numSteps: ETAPES, extra: { lang: 'fr' } });
+      const audio = tts.generateWithConfig(para.join(' '), { sid: VOIX, speed: VITESSE, numSteps: ETAPES_MP3, extra: { lang: 'fr' } });
       const pcm16 = versEntiers(audio.samples);
       encoder(pcm16);
       silence(PAUSE_PARAGRAPHE);
